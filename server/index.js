@@ -537,8 +537,61 @@ io.on('connection', (socket) => {
   });
 
   socket.on('nextRound', (data = {}, callback = () => {}) => {
-    return;
-    //TODO: nächste Runde beginnen
+    const room = rooms.get(socket.data.roomCode);
+    const { questions, facebookQuestions = [] } = data;
+
+    if(!room){
+      callback({ ok: false, error: 'Der Raum existiert nicht mehr'});
+      return;
+    }
+    if (!room.game || room.phase !== 'evaluation') {
+      callback({ ok: false, error: 'Die Runde ist noch nicht vorbei' });
+      return;
+    }
+    if(room.hostId !== socket.id){
+      callback({ ok: false, error: 'Du bist nicht der Host'});
+      return;
+    }
+
+    if(!Array.isArray(questions) || questions.length !== room.players.length){
+      callback({ ok: false, error: 'Ungültige Spieldaten'});
+      return;
+    }
+
+    const nextIndex = room.game.roundIndex + 1;
+    if (nextIndex >= room.game.rounds.length){
+      callback({ ok: false, error: 'Es gibt keine weitere Runde' });
+      //TODO: später kann man hier das nächste Spiel starten
+      return;
+    }
+
+    room.phase = 'question';
+    room.game = {
+      rounds: room.game.rounds,
+      duration: room.game.duration, 
+      roundIndex: nextIndex,
+      questions,
+      facebookQuestions,
+      answers: Array(room.players.length).fill(null),        // answers[i] stammt von room.players[i]
+      facebookOptions: Array(room.players.length).fill(null),
+      submitted: Array(room.players.length).fill(false),
+    };
+
+    // Wer das Spiel verlassen hat, antwortet nicht mehr
+    room.players.forEach((p, i) => {
+      if (p.left) {
+        room.game.answers[i] = '';
+        room.game.submitted[i] = true;
+      }
+    });
+  
+
+    startPhaseTimer(room, TRANSITION_MS, finishQuestionPhase);
+
+    console.log(`Runde ${nextIndex + 1} gestartet in Raum ${room.code}`);
+    callback({ ok: true });
+    io.to(room.code).emit('nextRoundStarted', gameStateFor(room));
+
   });
 
 });

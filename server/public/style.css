@@ -348,9 +348,11 @@ button.color-circle:active { transform: scale(0.92); }
 
 .question-text {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: 16px;
+  color: #1c1c1e;
+  text-align: center;
+  line-height: 24px;
+  font-weight: bold;
 }
 
 textarea {
@@ -418,7 +420,7 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 40px 0;
+  padding: 20px 0;
 }
 
 .game-waiting .spinner {

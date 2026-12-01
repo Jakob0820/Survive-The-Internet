@@ -297,11 +297,7 @@ function showGameView(game, timerEndsAt) {
   // Nach dem Wiederbeitreten: schon abgeschickt oder Fragephase vorbei → nur noch warten
   const alreadyDone = game.phase !== 'question' || game.submitted?.[myIndex];
   if (alreadyDone) {
-    answerSubmitted = true;
-    stopTimer();
-    document.getElementById('timer').classList.add('hidden');
-    answerForm.classList.add('hidden');
-    gameWaiting.classList.remove('hidden');
+    showGameWaiting();
     return;
   }
 
@@ -341,7 +337,7 @@ function stopTimer() {
 }
 
 function submitAnswer() {
-  if (answerSubmitted) return;
+  if (answerSubmitted) showGameWaiting();
   answerSubmitted = true;
   submitAnswerButton.disabled = true;
   gameError.textContent = '';
@@ -362,6 +358,7 @@ function submitAnswer() {
     }
     answerForm.classList.add('hidden');
     gameWaiting.classList.remove('hidden');
+    document.getElementById('gameTitle').textContent = 'Abgeschickt!';
   });
 }
 
@@ -391,12 +388,17 @@ socket.on('gameStarted', (game) => enterGame(game));
 // Server hat abgeschlossen (alle fertig oder Zeit um): Formular schließen, auf die Antwortphase warten
 socket.on('allAnswersSubmitted', () => {
   if (gameView.classList.contains('hidden')) return;
+  showGameWaiting();
+});
+
+function showGameWaiting() {
   answerSubmitted = true;
   stopTimer();
   questionTimerUi.timer.classList.add('hidden');
   answerForm.classList.add('hidden');
   gameWaiting.classList.remove('hidden');
-});
+  document.getElementById('gameTitle').textContent = 'Abgeschickt!';
+}
 
 // ---------- Antwortphase (wie AnswerScreen im Online-Modus) ----------
 
@@ -464,6 +466,7 @@ function showAnswerView(game, myIndex, timerEndsAt) {
 
   // Nach dem Wiederbeitreten: schon abgeschickt oder Antwortphase vorbei → nur noch warten
   if (game.phase !== 'answer' || game.responseSubmitted?.[myIndex]) {
+    document.getElementById('answerTitle').textContent = 'Abgeschickt!';
     showAnswerWaiting();
     return;
   }
@@ -531,6 +534,9 @@ socket.on('allResponsesSubmitted', () => {
   showEvaluationWaiting();
 });
 
+//Neue Runde
+socket.on('nextRoundStarted', (game) => enterGame(game));
+
 // Bei jeder (Neu-)Verbindung: falls wir schon in einem Raum waren, wieder beitreten
 socket.on('connect', () => {
   const session = loadSession();
@@ -544,12 +550,12 @@ socket.on('connect', () => {
     }
     renderRoom(response.room);
     const phase = response.room.phase;
-    if (response.game && (phase === 'answer')) {
+    if (response.game && (phase === 'evaluation')) {
+      showEvaluationWaiting();
+    } else if (response.game && (phase === 'answer')) {
       enterAnswerPhase(response.game, 0);
     } else if (response.game && phase !== 'lobby') {
       enterGame(response.game, 0);
-    } else if(response.game && phase === 'evaluation'){
-      showEvaluationWaiting();
     } else {
       stopTimer();
       stopTransition();

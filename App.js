@@ -297,6 +297,24 @@ export default function App() {
       setCurrentScreen('transition');
     }
 
+    const handleNextRoundStarted = (data) => {
+      resetRoundState();
+      setCurrentRoundIndex(data.roundIndex);
+      setCurrentPlayerIndex(data.players.findIndex((p) => p.id === socket.id));
+
+      setSelectedFacebookOption(null);
+      setFacebookImages([]);
+      setShuffledFacebookImages([]);
+      setFacebookQuestions(data.facebookQuestions);
+      setCurrentQuestions(data.questions);
+
+      setOnlineAnswerSubmitted(false);
+      setDuration(data.duration);
+      setTimerEndsAt(data.timeLeftMs ? Date.now() + data.timeLeftMs : null);
+      setCurrentScreen('transition');
+
+    }
+
     // Alle Spieler haben geantwortet (oder ihr Timer ist abgelaufen). Der Server schickt
     // alle Antworten in Spieler-Reihenfolge: answers[i] stammt von players[i].
     // Nur der Host mischt sie (wie im lokalen Modus) und schickt die Reihenfolge an den Server.
@@ -377,11 +395,13 @@ export default function App() {
     socket.on('allAnswersSubmitted', handleAllAnswersSubmitted);
     socket.on('answerPhaseStarted', handleAnswerPhaseStarted);
     socket.on('allResponsesSubmitted', handleAllResponsesSubmitted);
+    socket.on('nextRoundStarted', handleNextRoundStarted);
     return () => {
       socket.off('gameStarted', handleGameStarted);
       socket.off('allAnswersSubmitted', handleAllAnswersSubmitted);
       socket.off('answerPhaseStarted', handleAnswerPhaseStarted);
       socket.off('allResponsesSubmitted', handleAllResponsesSubmitted);
+      socket.off('nextRoundStarted', handleNextRoundStarted);
     }
   }, []);
     
@@ -478,24 +498,42 @@ export default function App() {
     }
   }
  
-  const handleNextRound = () => {
-    resetRoundState();
-
+  const handleNextRound = async () => {
     const nextIndex = currentRoundIndex + 1;
-    // Letzte Runde vorbei: neues Spiel mit denselben Spielern
-    if (nextIndex >= gameRounds.length) {
-      startNewGame();
+
+    //Nächste Runde starten, falls bereits alle Runden gespielt wurden
+      if (nextIndex >= gameRounds.length) {
+        //Online
+        if (isOnline){
+          // TODO: Online-Spielende (z. B. ResultScreen oder zurück in die Lobby)
+          return;
+        }
+        //Offline
+        else {
+          resetRoundState();
+          startNewGame();
+        }
       return;
     }
 
     setPreviousPoints(
       players.map((_, i) => (voteCount[i] ?? 0) * 80 + (burnCount[i] ?? 0) * 30)
     );
+
+    if(isOnline){
+      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], players.length);
+      const response = await request('nextRound', {questions, facebookQuestions});
+      if (!response.ok){
+        showRequestError(response);
+        return;
+      }
+      return;
+    }
+
+    resetRoundState();
     setCurrentRoundIndex(nextIndex);
     setCurrentPlayerIndex(0);
     setupRoundQuestions(gameRounds[nextIndex], playerCount);
-    socket.emit('nextRound');
-
     setCurrentScreen('transition');
   }
  
@@ -684,6 +722,19 @@ export default function App() {
   };
 
   const isLastRound = currentRoundIndex >= gameRounds.length - 1;
+
+  // Online-Spiel verlassen und zurück ins Hauptmenü
+  const leaveOnlineGame = () => {
+    if (isOnline) {
+      socket.emit('leaveRoom');
+      socket.disconnect();
+      setOnlineStatus(false);
+      setRoomPlayers([]);
+      setRoomCode('');
+    }
+    resetPlayerSetup();
+    setCurrentScreen('main');
+  };
  
     return (
       <LanguageContext.Provider value={languageContext}>
@@ -723,10 +774,7 @@ export default function App() {
           players={players}
           onNext={handleNextRound}
           isLastRound={isLastRound}
-          onBack={() => {
-            resetPlayerSetup();
-            setCurrentScreen('main');            
-          }}
+          onBack={leaveOnlineGame}
           previousPoints={previousPoints}
 
         />
@@ -862,17 +910,7 @@ export default function App() {
             <GameScreen
                 isOnline={isOnline}
                 isWaiting={onlineAnswerSubmitted}
-                onBack={() => {
-                  if (isOnline) {
-                      socket.emit('leaveRoom');   // Server schließt den Raum, wenn der Host geht
-                      socket.disconnect();
-                      setOnlineStatus(false);
-                      setRoomPlayers([]);
-                      setRoomCode('');
-                  }
-                  resetPlayerSetup();
-                  setCurrentScreen('main');
-              }}
+                onBack={leaveOnlineGame}
                 duration={duration}
                 endsAt={isOnline ? timerEndsAt : null}
                 players={players}
@@ -893,17 +931,7 @@ export default function App() {
           <AnswerScreen
             isOnline={isOnline}
             isWaiting={onlineResponseSubmitted}
-            onBack={() => {
-              if (isOnline) {
-                  socket.emit('leaveRoom');   // Server schließt den Raum, wenn der Host geht
-                  socket.disconnect();
-                  setOnlineStatus(false);
-                  setRoomPlayers([]);
-                  setRoomCode('');
-              }
-              resetPlayerSetup();
-              setCurrentScreen('main');
-            }}
+            onBack={leaveOnlineGame}
             players = {players}
             playerCount = {playerCount}
             duration = {duration}
