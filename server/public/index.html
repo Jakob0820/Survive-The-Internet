@@ -43,7 +43,16 @@
     <button type="button" id="leaveButton" class="btn btn-secondary">RAUM VERLASSEN</button>
   </div>
 
-  <!-- Ansicht 3: Spiel – eigene Frage beantworten (wie GameScreen im Online-Modus) -->
+  <!-- Ansicht 3: Rundenübergang (wie GameTransitionScreen) -->
+  <div id="transitionView" class="card transition-card hidden">
+    <h2 id="transitionRound" class="transition-round"></h2>
+    <div id="transitionDots" class="dots-row"></div>
+    <div class="transition-logo-box">
+      <img id="transitionLogo" class="transition-logo" alt="">
+    </div>
+  </div>
+
+  <!-- Ansicht 4: Spiel – eigene Frage beantworten (wie GameScreen im Online-Modus) -->
   <div id="gameView" class="card hidden">
     <div class="game-header">
       <h2 id="gameTitle" class="game-title"></h2>
@@ -75,6 +84,58 @@
     </div>
   </div>
 
+  <!-- Ansicht 5: "Geschafft!"-Einblendung vor der Antwortphase (wie AnswerScreen) -->
+  <div id="answerSplashView" class="card splash-card hidden">
+    <div class="splash-circles">
+      <div class="splash-circle-back"></div>
+      <div class="splash-circle-front"></div>
+      <div class="splash-text">
+        <p class="splash-title">GESCHAFFT!</p>
+        <p class="splash-message">Jetzt ist es an der Zeit die Antworten aus dem Kontext zu reißen!</p>
+      </div>
+    </div>
+    <img id="splashLogo" class="splash-logo" alt="">
+  </div>
+
+  <!-- Ansicht 6: Zugeloste Antwort kommentieren (wie AnswerScreen im Online-Modus) -->
+  <div id="answerView" class="card hidden">
+    <div class="game-header" id="answerHeader">
+      <h2 class="game-title" id="answerTitle">Du bist dran!</h2>
+      <div id="answerTimer" class="timer">
+        <svg width="52" height="52" viewBox="0 0 52 52">
+          <circle cx="26" cy="26" r="24" fill="none" stroke="rgba(0,0,0,0.1)" stroke-width="4"></circle>
+          <circle id="answerTimerRing" cx="26" cy="26" r="24" fill="none" stroke-width="4" stroke-linecap="round"></circle>
+        </svg>
+        <span id="answerTimerText" class="timer-text"></span>
+      </div>
+    </div>
+
+    <form id="responseForm" autocomplete="off">
+      <div id="responseBox" class="question-box">
+        <img id="answerImage" class="answer-image hidden" alt="">
+        <div id="answerBubble" class="bubble"><p id="answerBubbleText"></p></div>
+        <p id="answerPrompt" class="answer-prompt"></p>
+        <textarea id="responseInput" maxlength="100" placeholder="Schreibe einen Kommentar"></textarea>
+        <button type="submit" id="submitResponseButton" class="btn btn-secondary">FERTIGSTELLEN</button>
+      </div>
+      <p id="answerError" class="error"></p>
+    </form>
+
+    <div id="answerWaiting" class="game-waiting hidden">
+      <div class="spinner"></div>
+      <p class="host-hint">Warte auf die anderen Spieler...</p>
+    </div>
+  </div>
+
+  <!-- Ansicht 7: Warte auf Evaluation -->
+  <div id="evaluationWaiting" class="card hidden">
+    <h2 class="game-title" id="finishedTitle" style="text-align: center;">Fertig!</h2>
+    <div class="game-waiting">
+      <div class="spinner"></div>
+      <p class="host-hint">Schaue für die Evaluation auf das Host-Gerät</p>
+    </div>
+  </div>
+
   <!-- Bestätigung beim Verlassen -->
   <div id="leaveConfirm" class="overlay hidden">
     <div class="modal-card">
@@ -98,6 +159,7 @@
 
   <!-- Diese Datei liefert Socket.IO automatisch aus -->
   <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tinycolor/1.6.0/tinycolor.min.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

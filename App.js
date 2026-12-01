@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback, useMemo } from 'react';
+import React, {useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -25,6 +25,7 @@ import AnswerScreen from './src/screens/AnswerScreen';
 import EvaluationScreen from './src/screens/EvaluationScreen';
 import { createFakeStats } from './src/constants/stats';
 import ResultScreen from './src/screens/ResultScreen';
+import EvaluationWaitingScreen from './src/screens/EvaluationWaitingScreen';
 import { setSoundsMuted, setSoundVolume, setHapticsEnabled } from './src/constants/sounds';
 import { playMusic, stopMusic, applyMusicEnabled, setMusicVolume } from './src/constants/music';
 import { socket, request } from './src/constants/socket';
@@ -65,6 +66,7 @@ export default function App() {
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
   const [duration, setDuration] = useState(90);
+  const [timerEndsAt, setTimerEndsAt] = useState(null); //Online: Wann läuft der Server timer ab
   const [playerCount, setPlayerCount] = useState(3);
   const [isEvaluating, setIsEvaluating] = useState(false);
 
@@ -79,6 +81,7 @@ export default function App() {
   const [roomPlayers, setRoomPlayers] = useState([]);
   const [joinMessage, setJoinMessage] = useState(''); // Übersetzungs-Key, z. B. 'room.closed'
   const [onlineAnswerSubmitted, setOnlineAnswerSubmitted] = useState(false); // Online: eigene Antwort abgeschickt
+  const [onlineResponseSubmitted, setOnlineResponseSubmitted] = useState(false); // Online: eigener Kommentar abgeschickt
 
   //Logik für Antwort Setup
   const [firstAnswers, setFirstAnswers] = useState([]);
@@ -117,6 +120,10 @@ export default function App() {
   const [voteCount, setVoteCount] = useState([]);
   const [burnCount, setBurnCount] = useState([]);
   const [previousPoints, setPreviousPoints] = useState([]);
+
+  // Aktuelle Werte für die Socket-Listener, die nur einmal (mit []) registriert werden
+  const latestRef = useRef({});
+  latestRef.current = { language, players, currentType };
 
   // Gemeinsame Props der drei Einstellungs-Screens (lokal, online, Raum)
   const roundSettings = {
@@ -268,7 +275,7 @@ export default function App() {
 
       setPlayers(gamePlayers);
       setPlayerCount(gamePlayers.length);
-      // Eigener Index = Position in der Spielerliste des Servers (auf allen Geräten gleich)
+      // Eigener Index
       setCurrentPlayerIndex(gamePlayers.findIndex((p) => p.id === socket.id));
 
       setGameRounds(data.rounds);
@@ -286,22 +293,115 @@ export default function App() {
       setOnlineAnswerSubmitted(false);
 
       setDuration(data.duration);
+      setTimerEndsAt(data.timeLeftMs ? Date.now() + data.timeLeftMs : null);
       setCurrentScreen('transition');
+    }
+
+    const handleNextRoundStarted = (data) => {
+      resetRoundState();
+      setCurrentRoundIndex(data.roundIndex);
+      setCurrentPlayerIndex(data.players.findIndex((p) => p.id === socket.id));
+
+      setSelectedFacebookOption(null);
+      setFacebookImages([]);
+      setShuffledFacebookImages([]);
+      setFacebookQuestions(data.facebookQuestions);
+      setCurrentQuestions(data.questions);
+
+      setOnlineAnswerSubmitted(false);
+      setDuration(data.duration);
+      setTimerEndsAt(data.timeLeftMs ? Date.now() + data.timeLeftMs : null);
+      setCurrentScreen('transition');
+
     }
 
     // Alle Spieler haben geantwortet (oder ihr Timer ist abgelaufen). Der Server schickt
     // alle Antworten in Spieler-Reihenfolge: answers[i] stammt von players[i].
-    const handleAllAnswersSubmitted = (data) => {
+    // Nur der Host mischt sie (wie im lokalen Modus) und schickt die Reihenfolge an den Server.
+    const handleAllAnswersSubmitted = async (data) => {
       setFirstAnswers(data.answers);
       setFacebookImages(data.facebookImages.map((key) => (key ? FACEBOOK_IMAGES[key] : null)));
-      // TODO: nächster Schritt – Antworten mischen und zum AnswerScreen wechseln
+
+      console.log('Kommentare:', data.answers);
+
+      const { language, players, currentType } = latestRef.current;
+      const isHost = players.find((p) => p.id === socket.id)?.isHost;
+      if (!isHost) return;
+
+      const shuffledIndices = shuffleAnswers(data.answers.map((_, i) => i));
+      // Der Antworttext kommt vom Host, damit ihn auch die Web-Version anzeigen kann
+      const round = getLocalizedRound(QUESTIONS.find((q) => q.type === currentType), language);
+      const response = await request('startAnswerPhase', {
+        shuffledIndices,
+        answerPrompt: round?.answer?.[0] ?? '',
+      });
+      if (!response.ok) {
+        Alert.alert(
+          translate(language, 'room.error'),
+          response.unreachable ? translate(language, 'room.serverUnreachable') : response.error,
+        );
+      }
     }
 
+    // Der Server hat die gemischte Reihenfolge verteilt: alle wechseln zum AnswerScreen.
+    // Spieler i kommentiert die Antwort von Spieler shuffledIndices[i].
+    const handleAnswerPhaseStarted = (data) => {
+      const images = (data.facebookImages || []).map((key) => (key ? FACEBOOK_IMAGES[key] : null));
+      const isFacebookRound = data.rounds[data.roundIndex] === ROUND_TYPE.FACEBOOK;
+
+      setFirstAnswers(data.answers);
+      setFacebookImages(images);
+      setShuffledIndices(data.shuffledIndices);
+      setShuffledFirstAnswers(data.shuffledIndices.map((i) => data.answers[i]));
+      setShuffledFacebookImages(isFacebookRound ? data.shuffledIndices.map((i) => images[i]) : []);
+
+      setAnswerText('');
+      setOnlineResponseSubmitted(false);
+      setTimerEndsAt(data.timeLeftMs != null ? Date.now() + data.timeLeftMs : null);
+      setCurrentScreen('answer');
+    }
+
+    // Alle Kommentare sind da: responses[i] stammt von players[i] (gleiche Reihenfolge wie lokal secondAnswers)
+    const handleAllResponsesSubmitted = (data) => {
+      setSecondAnswers(data.responses);
+      
+      const { players } = latestRef.current;
+      const isHost = players.find((p) => p.id === socket.id)?.isHost;
+
+      if (!isHost) {
+        setCurrentScreen('evaluationWaiting');
+        return;
+      }
+      
+      const combined = data.shuffledIndices.map((originalIndex, i) => ({
+        originalIndex,
+        originalAnswer: data.answers[originalIndex],
+        response: data.responses[i],
+        stats: createFakeStats(),
+        image: data.isFacebookRound ? (FACEBOOK_IMAGES[data.facebookImages[originalIndex]] ?? null) : null,
+      }));
+
+      setEvaluationData(combined);
+
+      const order = shuffleArray(combined.map((_, i) => i));
+      setEvaluationOrder(order);
+      setCurrentPlayerIndex(0);
+      setIsEvaluating(true);
+      setCurrentScreen('transition');
+    }
+
+    //Hier werden die Antworten von Server gehandled
     socket.on('gameStarted', handleGameStarted);
     socket.on('allAnswersSubmitted', handleAllAnswersSubmitted);
+    socket.on('answerPhaseStarted', handleAnswerPhaseStarted);
+    socket.on('allResponsesSubmitted', handleAllResponsesSubmitted);
+    socket.on('nextRoundStarted', handleNextRoundStarted);
     return () => {
       socket.off('gameStarted', handleGameStarted);
       socket.off('allAnswersSubmitted', handleAllAnswersSubmitted);
+      socket.off('answerPhaseStarted', handleAnswerPhaseStarted);
+      socket.off('allResponsesSubmitted', handleAllResponsesSubmitted);
+      socket.off('nextRoundStarted', handleNextRoundStarted);
     }
   }, []);
     
@@ -398,23 +498,42 @@ export default function App() {
     }
   }
  
-  const handleNextRound = () => {
-    resetRoundState();
-
+  const handleNextRound = async () => {
     const nextIndex = currentRoundIndex + 1;
-    // Letzte Runde vorbei: neues Spiel mit denselben Spielern
-    if (nextIndex >= gameRounds.length) {
-      startNewGame();
+
+    //Nächste Runde starten, falls bereits alle Runden gespielt wurden
+      if (nextIndex >= gameRounds.length) {
+        //Online
+        if (isOnline){
+          // TODO: Online-Spielende (z. B. ResultScreen oder zurück in die Lobby)
+          return;
+        }
+        //Offline
+        else {
+          resetRoundState();
+          startNewGame();
+        }
       return;
     }
 
     setPreviousPoints(
       players.map((_, i) => (voteCount[i] ?? 0) * 80 + (burnCount[i] ?? 0) * 30)
     );
+
+    if(isOnline){
+      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], players.length);
+      const response = await request('nextRound', {questions, facebookQuestions});
+      if (!response.ok){
+        showRequestError(response);
+        return;
+      }
+      return;
+    }
+
+    resetRoundState();
     setCurrentRoundIndex(nextIndex);
     setCurrentPlayerIndex(0);
     setupRoundQuestions(gameRounds[nextIndex], playerCount);
-
     setCurrentScreen('transition');
   }
  
@@ -540,6 +659,20 @@ export default function App() {
     setSelectedFacebookOption(null);
   };
 
+  // Online: eigenen Kommentar an den Server schicken; wird auch vom Timer aufgerufen
+  const submitOnlineResponse = async () => {
+    if (onlineResponseSubmitted) return;
+    setOnlineResponseSubmitted(true);
+
+    const response = await request('submitResponse', { response: answerText });
+    if (!response.ok) {
+      setOnlineResponseSubmitted(false);
+      showRequestError(response);
+      return;
+    }
+    setAnswerText('');
+  };
+
   const nextAnswer = () => {
     const updatedResponses = [...secondAnswers, answerText];
     setSecondAnswers(updatedResponses);
@@ -589,6 +722,19 @@ export default function App() {
   };
 
   const isLastRound = currentRoundIndex >= gameRounds.length - 1;
+
+  // Online-Spiel verlassen und zurück ins Hauptmenü
+  const leaveOnlineGame = () => {
+    if (isOnline) {
+      socket.emit('leaveRoom');
+      socket.disconnect();
+      setOnlineStatus(false);
+      setRoomPlayers([]);
+      setRoomCode('');
+    }
+    resetPlayerSetup();
+    setCurrentScreen('main');
+  };
  
     return (
       <LanguageContext.Provider value={languageContext}>
@@ -628,10 +774,7 @@ export default function App() {
           players={players}
           onNext={handleNextRound}
           isLastRound={isLastRound}
-          onBack={() => {
-            resetPlayerSetup();
-            setCurrentScreen('main');            
-          }}
+          onBack={leaveOnlineGame}
           previousPoints={previousPoints}
 
         />
@@ -767,11 +910,9 @@ export default function App() {
             <GameScreen
                 isOnline={isOnline}
                 isWaiting={onlineAnswerSubmitted}
-                onBack={() => {
-                    resetPlayerSetup();
-                    setCurrentScreen('main');
-                }}
+                onBack={leaveOnlineGame}
                 duration={duration}
+                endsAt={isOnline ? timerEndsAt : null}
                 players={players}
                 playerCount={playerCount}
                 currentPlayerIndex={currentPlayerIndex}
@@ -788,18 +929,18 @@ export default function App() {
 
         {currentScreen === 'answer' && (
           <AnswerScreen
-            onBack={() => {
-              resetPlayerSetup();
-              setCurrentScreen('main');
-            }}
+            isOnline={isOnline}
+            isWaiting={onlineResponseSubmitted}
+            onBack={leaveOnlineGame}
             players = {players}
             playerCount = {playerCount}
             duration = {duration}
+            endsAt={isOnline ? timerEndsAt : null}
             currentPlayerIndex={currentPlayerIndex}
             answerText={answerText}
             setAnswerText={setAnswerText}
             shuffledAnswers={shuffledFirstAnswers}
-            onNext={nextAnswer}
+            onNext={isOnline ? submitOnlineResponse : nextAnswer}
             answerPrompt={currentRoundObj?.answer?.[0]}
             currentLogo={currentLogo}
             primaryColor={currentRoundObj?.color[0]}
@@ -823,6 +964,12 @@ export default function App() {
                 evaluation={isEvaluating}
                 onNext={() => setCurrentScreen('evaluation')}
             />
+        )}
+
+        {currentScreen === 'evaluationWaiting' && (
+          <EvaluationWaitingScreen
+              playerColor={roomPlayers.find((p) => p.id === socket.id)?.color}
+          />
         )}
  
       </View>

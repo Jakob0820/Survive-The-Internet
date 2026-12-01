@@ -73,6 +73,7 @@ const TRANSLATIONS = {
         'room.codeEntry': 'A B C D',
 
         'game.turn': '{name} ist dran!',
+        'game.turnOnline': 'Du bist dran!',
         'game.question': 'Frage',
         'game.showQuestion': 'Frage anzeigen',
         'game.commentPlaceholder': 'Schreibe einen Kommentar',
@@ -80,6 +81,7 @@ const TRANSLATIONS = {
         'game.finish': 'Fertigstellen',
         'game.waitForPlayers': 'Warte auf die anderen Spieler...',
         'game.quit': 'SPIEL BEENDEN',
+        'evaluation.waitForHost': 'Schaue für die Evaluation auf das Host-Gerät',
 
         'answer.done': 'GESCHAFFT!',
         'answer.doneMessage': 'Jetzt ist es an der Zeit die Antworten aus dem Kontext zu reißen!',
@@ -182,6 +184,7 @@ const TRANSLATIONS = {
         'room.codeEntry': 'A B C D',
 
         'game.turn': "{name}'s turn!",
+        'game.turnOnline': 'Your turn!',
         'game.question': 'Question',
         'game.showQuestion': 'Show question',
         'game.commentPlaceholder': 'Write a comment',
@@ -189,6 +192,7 @@ const TRANSLATIONS = {
         'game.finish': 'Finish',
         'game.waitForPlayers': 'Waiting for the other players...',
         'game.quit': 'END GAME',
+        'evaluation.waitForHost': 'Look at the host device for the evaluation',
 
         'answer.done': 'DONE!',
         'answer.doneMessage': "Now it's time to take those answers out of context!",

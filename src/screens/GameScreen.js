@@ -14,6 +14,7 @@ export default function GameScreen({
     isWaiting = false, // Online: eigene Antwort ist abgeschickt, warten auf die anderen
     onBack,
     duration,
+    endsAt,
     players,
     playerCount,
     currentPlayerIndex,
@@ -58,34 +59,38 @@ export default function GameScreen({
     useEffect(() => {
         if (duration === 0) return;
 
-        let left = duration;
-        setRemaining(duration);
+        const totalMs = duration * 1000;
+        // Online: Endzeitpunkt vom Server, offline: ab jetzt die volle Dauer
+        const end = endsAt ?? Date.now() + totalMs;
+        const leftAtStart = Math.max(0, end - Date.now());
 
         // Ring: eine Animation über die komplette Dauer
-        ringAnim.setValue(0);
+        ringAnim.setValue(Math.min(1, 1 - leftAtStart / totalMs));
         const anim = Animated.timing(ringAnim, {
             toValue: 1,
-            duration: duration * 1000,
+            duration: leftAtStart,
             easing: Easing.linear,
             useNativeDriver: false, // strokeDashoffset kann nicht nativ animiert werden
         });
         anim.start();
 
-        const interval = setInterval(() => {
-            left -= 1;
-            setRemaining(left);
-
-            if (left <= 0) {
+        const tick = () => {
+            const leftMs = Math.max(0, end - Date.now());
+            setRemaining(Math.ceil(leftMs / 1000));
+            if (leftMs <= 0) {
                 clearInterval(interval);
-                onNextRef.current();
+                onNextRef.current();   // online: submitOnlineAnswer, offline: nächster Spieler
             }
-        }, 1000);
+        };
+
+        const interval = setInterval(tick, 250);
+        tick();
 
         return () => {
             clearInterval(interval);
             anim.stop();
         };
-    }, [currentPlayerIndex, duration]);
+    }, [currentPlayerIndex, duration, endsAt]);
 
     const ringOffset = ringAnim.interpolate({
         inputRange: [0, 1],
@@ -109,6 +114,7 @@ export default function GameScreen({
 
     }, [currentPlayerIndex]);
 
+    //Dropdown Animation
     const openQuestion = () => {
         if (isQuestionOpen) {
             return;
@@ -121,6 +127,13 @@ export default function GameScreen({
             }).start();
         }
     };
+
+    //Wenn Online, dann kann die Frage direkt angezeigt werden
+    useEffect(() => {
+        if (isOnline){
+            openQuestion();
+        }
+    },[isOnline])
 
     const cardWidth = animValue.interpolate({
         inputRange: [0, 1],
@@ -170,8 +183,9 @@ export default function GameScreen({
                                 duration === 0 && styles.sectionTitleCentered,
                             ]}
                         >
-                            {t('game.turn', { name: playerName })}
+                            {isOnline ? t('game.turnOnline') : t('game.turn', { name: playerName })}
                         </Text>
+                        {/*Wenn ein Zeitlimit eingestellt ist, dann Timer einblenden*/}
                         {duration != 0 && (                                
                             <View style={styles.timer}>
                                 <Svg width={TIMER_SIZE} height={TIMER_SIZE}>
@@ -202,7 +216,7 @@ export default function GameScreen({
                         )}
                     </View>
                         {isOnline && isWaiting ? (
-                            // Online: eigene Antwort ist abgeschickt
+                            // Wenn eigene Antwort abgeschickt wurde Warten
                             <View style={styles.waitingContainer}>
                                 <ActivityIndicator size="large" color={playerColor} />
                                 <Text style={styles.waitingText}>{t('game.waitForPlayers')}</Text>
@@ -249,7 +263,7 @@ export default function GameScreen({
                             >
                                 <View style={styles.dropdownInnerContent}>
                                     {isFacebookMode ? (
-                                        // Facebook-Modus: Frage mit Antwortmöglichkeiten
+                                        // Facebook-Modus zeigt Frage mit Antwortmöglichkeiten an
                                         <View style={styles.topContent}>
                                             <Text style={styles.questionText}>
                                                 {currentQuestion}
@@ -289,6 +303,7 @@ export default function GameScreen({
                                             </View>
                                         </View>
                                     ) : (
+                                    //Andere Spielmodi
                                     <View style={styles.topContent}>
                                         <Text style={styles.questionText}>
                                             {currentQuestion}
@@ -334,7 +349,7 @@ export default function GameScreen({
                                             onNext();
                                             playClickSound();
                                         }}
-                                    >
+                                    >   
                                         <Text style={styles.btnSecondaryText}>
                                             {isOnline || currentPlayerIndex >= playerCount - 1 ? t('game.finish') : t('game.nextPlayer')}
                                         </Text>
