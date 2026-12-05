@@ -103,6 +103,8 @@ function removePlayer(room, player) {
 
   if (room.phase === 'lobby') {
     room.players = room.players.filter((p) => p !== player);
+  } else if (room.phase === 'voting' && !room.game.voteSubmitted[index]) {
+    recordVote(room, index, null);
   } else {
     // Im Spiel bleibt der Spieler in der Liste, damit answers[i] ↔ players[i] stimmt
     player.connected = false;
@@ -142,6 +144,20 @@ function recordResponse(room, index, response) {
 
   if (room.game.responseSubmitted.every(Boolean)) {
     finishAnswerPhase(room);
+  }
+}
+
+function recordVote(room, index, voteIndex) {
+  if (voteIndex !== null) {
+    room.game.votes[voteIndex] += 1;
+    room.game.burns[room.game.shuffledIndices[voteIndex]] += 1;
+  }
+  
+  room.game.voteSubmitted[index] = true;
+  console.log(`Raum ${room.code}: Stimme von ${room.players[index].name}`);
+
+  if (room.game.voteSubmitted.every(Boolean)) {
+    finishVotingPhase(room);
   }
 }
 
@@ -191,6 +207,17 @@ function finishAnswerPhase(room) {
     shuffledIndices: room.game.shuffledIndices,
     facebookImages: room.game.facebookImages,
     isFacebookRound: room.game.rounds[room.game.roundIndex] === 'facebook',
+  });
+}
+
+function finishVotingPhase(room) {
+  if (room.phase !== 'voting') return;
+  clearTimeout(room.timer);
+  room.timer = null;
+  room.phase = 'results';
+  io.to(room.code).emit('allVotesSubmitted', {
+    votes: room.game.votes,
+    burns: room.game.burns,
   });
 }
 
@@ -534,6 +561,75 @@ io.on('connection', (socket) => {
 
     callback({ ok: true });
     recordResponse(room, index, response);
+  });
+
+  socket.on('startVotingPhase', ({ order } = {}, callback = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (!room || !room.game) {
+      callback({ ok: false, error: 'Du bist in keinem laufenden Spiel' });
+      return;
+    }
+    if (room.phase !== 'evaluation') {
+      callback({ ok: false, error: 'Du kannst die Votingphase gerade nicht starten' });
+      return;
+    }
+    if(socket.id !== room.hostId) {
+      callback({ ok: false, error: 'Nur der Host kann die Votingphase starten'})
+      return;
+    }
+
+    const n = room.players.length;
+
+    room.phase = 'voting';
+    room.game.evaluationOrder = order;
+    room.game.votes = Array(n).fill(0);
+    room.game.burns = Array(n).fill(0);
+    room.game.voteSubmitted = Array(n).fill(false);
+
+
+    //Wer den Raum verlassen hat stimmt nicht ab
+    room.players.forEach((p, i) => { if (p.left) room.game.voteSubmitted[i] = true; });
+
+    console.log(`Raum ${room.code}: Votingphase gestartet`);
+    callback({ ok: true });
+    io.to(room.code).emit('votingPhaseStarted', gameStateFor(room));
+  });
+
+  socket.on('submitVote', ({ voteIndex } = {}, callback = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (!room || !room.game) {
+      callback({ ok: false, error: 'Du bist in keinem laufenden Spiel' });
+      return;
+    }
+    if (room.phase !== 'voting') {
+      callback({ ok: false, error: 'Gerade werden keine Votes angenommen' });
+      return;
+    }
+
+    const index = room.players.findIndex((p) => p.id === socket.id);
+
+    if (index === -1) {
+      callback({ ok: false, error: 'Du bist nicht in diesem Raum' });
+      return;
+    }
+    if (room.game.voteSubmitted[index]) {
+      callback({ ok: false, error: 'Du hast schon abgestimmt' });
+      return;
+    }
+    if (!Number.isInteger(voteIndex) || voteIndex < 0 || voteIndex >= room.players.length) {
+      callback({ ok: false, error: 'Ungültige Stimme' });
+      return;
+    }
+    if (voteIndex === index) {
+      callback({ ok: false, error: 'Du kannst nicht für deine eigene Karte stimmen' });
+      return;
+    }
+
+    callback({ ok: true });
+    recordVote(room, index, voteIndex);
+
   });
 
   socket.on('nextRound', (data = {}, callback = () => {}) => {

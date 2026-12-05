@@ -20,6 +20,7 @@ Dimensions,
 PanResponder,
 Pressable,
 } from 'react-native';
+import { socket, request } from '../constants/socket';
 
 const splitWords = str => str.split(/\s+/).filter(Boolean);
 
@@ -183,6 +184,7 @@ secondaryColor,
 tertiaryColor,
 gameMode,
 onVote,
+isOnline,
 
 }) {
 const { language, t } = useLanguage();
@@ -481,6 +483,9 @@ useEffect(() => {
     const nextTimer = setTimeout(() => {
         if (currentPlayerIndex >= playerCount - 1) {
             setAllRevealed(true);
+            if(isOnline){
+                socket.emit("startVotingPhase");
+            }
             revealIndexRef.current = currentPlayerIndex;
             scrollX.setValue(-currentPlayerIndex * STEP);
             setRevealIndex(currentPlayerIndex);

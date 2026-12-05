@@ -764,6 +764,7 @@ export default function App() {
           tertiaryColor={currentRoundObj?.color[2]}
           gameMode={currentRoundObj?.categoryName}
           onVote={handleVote}
+          isOnline={isOnline}
         />
       )}
 
