@@ -136,6 +136,25 @@
     </div>
   </div>
 
+  <!-- Ansicht 8: Voting -->
+  <!-- Kopfkarte oben, darunter die Beiträge wie im EvaluationScreen; gescrollt wird mit der ganzen Seite -->
+  <div id="votingView" class="voting-view hidden">
+    <div class="card voting-head">
+      <h2 class="game-title" id="votingTitle">Abstimmen</h2>
+      <p id="votingHint" class="answer-prompt">Wähle für den Spieler, der am lächerlichsten aussieht!</p>
+      <p id="voteError" class="error"></p>
+
+      <div id="voteWaiting" class="game-waiting hidden">
+        <div class="spinner"></div>
+        <p class="host-hint">Warte auf die anderen Spieler...</p>
+      </div>
+    </div>
+
+    <div id="votingContent">
+      <div id="voteList" class="vote-list"></div>
+    </div>
+  </div>
+
   <!-- Bestätigung beim Verlassen -->
   <div id="leaveConfirm" class="overlay hidden">
     <div class="modal-card">

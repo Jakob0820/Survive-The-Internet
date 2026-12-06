@@ -716,3 +716,558 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 }
 
 .accordion-content textarea { min-height: 90px; }
+
+/* ---------- Votingphase – Beiträge wie im EvaluationScreen ---------- */
+
+/* Kopfkarte + Beiträge untereinander; gescrollt wird ganz normal mit der Seite */
+.voting-view {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.voting-view .card { width: 100%; }
+.voting-head .game-title { text-align: center; }
+.voting-head .error:empty { display: none; }
+
+.vote-list {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.vote-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Karte – Maße und Schatten wie evaluationBox / carouselWrapper (500 hoch) */
+.vote-card {
+  display: block;
+  width: 100%;
+  height: 500px;
+  padding: 0;
+  border: none;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+  font-family: inherit;
+  color: #000000;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vote-card:active:not(:disabled) { transform: scale(0.97); }
+.vote-card:focus-visible { outline: 4px solid #ffffff; outline-offset: 4px; }
+
+/* Eigene Karte: ausgegraut, nicht wählbar */
+.vote-card:disabled {
+  cursor: default;
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+.vote-own {
+  margin: 0;
+  text-align: center;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vote-card { transition: none; }
+}
+
+/* Ionicons – dieselbe Schrift wie @expo/vector-icons in der App */
+@font-face {
+  font-family: 'Ionicons';
+  src: url('fonts/Ionicons.ttf') format('truetype');
+  font-display: block;
+}
+
+.ion {
+  flex-shrink: 0;
+  font-family: 'Ionicons';
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  speak: never;
+}
+
+.ion-white { color: #ffffff; }
+.ion-grey { color: #aaaaaa; }
+
+/* Bausteine, die alle Runden teilen */
+.ev {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.ev p { margin: 0; }
+
+/* AutoSizeText: feste Box, client.js setzt die größte passende Schriftgröße */
+.fit {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: #000000;
+}
+
+.fit-center { justify-content: center; }
+
+.fit-text {
+  flex-shrink: 0;
+  font-weight: 900;
+  line-height: 1.2;
+  color: inherit;
+  overflow-wrap: normal;   /* Wörter nicht zerreißen – zu lange Wörter verkleinern die Schrift */
+}
+
+/* Zeile aus Spielerbild + Spalte (Name, Text) */
+.ev-comment {
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+}
+
+.ev-col {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+.ev-col > .fit { flex: 1 1 0; margin-top: 5px; }
+
+.ev-avatar {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.ev-name {
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ev-meta {
+  font-size: 20px;
+  font-weight: 700;
+  color: #aaaaaa;
+}
+
+/* Google Maps */
+.maps-top {
+  flex-shrink: 0;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.maps-avatar { width: 70px; height: 70px; margin-right: 10px; }
+.maps-name { font-size: 38px; font-weight: 700; }
+
+.maps-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.maps-answer { flex: 3 1 0; }
+.maps-content .ev-meta { margin-top: 15px; }
+.maps-content .maps-label { margin-top: 10px; }
+
+.maps-location {
+  flex: 2 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  margin: 10px 0;
+}
+
+.maps-location > .fit { flex: 1; align-self: stretch; }
+.maps-pin { font-size: 36px; line-height: 1; margin-right: 10px; }
+
+/* Reddit */
+.ev-reddit { background: #e5e5e5; }
+
+.reddit-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.reddit-post {
+  flex: 3 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.reddit-header { display: flex; align-items: center; }
+.reddit-avatar { width: 90px; height: 90px; margin-right: 15px; }
+.reddit-username { font-size: 32px; font-weight: 900; color: #555555; line-height: 1.2; }
+
+.reddit-header .reddit-date { flex: none; height: 24px; margin-top: 4px; color: #aaaaaa; }
+.reddit-date .fit-text { font-weight: 700; white-space: nowrap; }
+
+.reddit-title { flex: 1 1 0; margin-top: 10px; }
+
+.reddit-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 25px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #aaaaaa;
+}
+
+.reddit-divider { flex-shrink: 0; height: 10px; background: #e5e5e5; }
+.reddit-comment { flex: 2 1 0; padding: 5px 20px 10px; }
+.reddit-comment-avatar { width: 65px; height: 65px; margin: 5px 10px 0 0; }
+.reddit-comment .ev-col { margin-left: 5px; }
+.reddit-comment-name { font-size: 32px; }
+
+/* YouTube */
+.yt-bar {
+  flex-shrink: 0;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+}
+
+.yt-icon { color: #ffffff; padding: 0 5px; }
+
+.yt-track {
+  position: relative;
+  flex: 1;
+  margin-left: 10px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.yt-fill { position: absolute; inset: 0 25% 0 0; border-radius: 3px; }
+
+.yt-thumb {
+  position: absolute;
+  left: 75%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+}
+
+.yt-title {
+  flex: 3 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 15px;
+  border-bottom: 8px solid #e5e5e5;
+}
+
+.yt-title > .fit { flex: 1 1 0; }
+.yt-channel { flex: 2 1 0; padding: 15px 15px 10px; }
+.yt-avatar { width: 60px; height: 60px; margin-right: 15px; border-radius: 8px; }
+.yt-name { font-size: 26px; }
+
+/* LinkedIn */
+.li-header { flex-shrink: 0; height: 40%; padding: 20px; }
+.li-avatar { width: 70px; height: 70px; margin-right: 20px; }
+.li-name { font-size: 28px; }
+
+.ev .li-recommends {
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.li-quote {
+  flex-shrink: 0;
+  align-self: center;
+  width: 90%;
+  height: 55%;
+  display: flex;
+  flex-direction: column;
+  padding: 15px 25px;
+  margin-bottom: 20px;
+  border-radius: 20px;
+}
+
+.li-mark {
+  flex-shrink: 0;
+  height: 40px;
+  font-size: 40px;
+  line-height: 40px;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.li-mark-end { align-self: flex-end; margin-bottom: -10px; }
+.li-quote-text { flex: 1 1 0; margin: 5px 0; color: #ffffff; }
+.li-quote-text .fit-text { font-weight: 700; text-align: center; }
+
+/* Tagesschau */
+.ts-nav { flex-shrink: 0; height: 70px; display: flex; }
+.ts-logo { display: flex; align-items: center; padding: 0 10px; }
+.ts-news { font-size: 26px; font-weight: 900; margin-right: 6px; }
+.ts-today { font-size: 22px; font-weight: 700; color: #ffffff; }
+
+.ts-items {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.ts-headline {
+  flex-shrink: 0;
+  height: 230px;
+  padding: 15px 20px 10px;
+  border-bottom: 8px solid #e5e5e5;
+}
+
+.ts-headline-box { height: 180px; }
+.ev .ts-date { margin-top: -5px; }
+.ts-comment { flex: 1 1 0; padding: 15px 20px 0; margin-bottom: 10px; }
+.ts-avatar { width: 60px; height: 60px; margin-right: 15px; }
+.ts-name { font-size: 26px; }
+.ts-comment .ev-col > .fit { margin: 0 0 5px; }
+
+/* Gutefrage */
+.gf-header {
+  flex-shrink: 0;
+  height: 90px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+}
+
+.ev .gf-header-title {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.gf-question {
+  flex: 2 1 0;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 15px 20px 10px;
+}
+
+.gf-time-bar { flex-shrink: 0; height: 36px; }
+
+.gf-question-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+  border: 1px solid #dddddd;
+  border-top: 0;
+}
+
+.gf-question-row > .fit { flex: 1; }
+.gf-answer { flex: 4 1 0; padding: 10px 20px; }
+.gf-avatar { width: 70px; height: 70px; margin-right: 15px; }
+.gf-name { font-size: 26px; }
+
+/* GoFundMe */
+.gfm-header {
+  flex-shrink: 0;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.gfm-go { color: rgba(255, 255, 255, 0.6); }
+.gfm-fundme { color: #ffffff; }
+
+.gfm-title {
+  flex: 2 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 15px 20px 0;
+}
+
+.gfm-title > .fit { flex: 1 1 0; }
+
+.gfm-action-row {
+  flex-shrink: 0;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 15px;
+  border-bottom: 8px solid #e5e5e5;
+}
+
+.gfm-button {
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.gfm-comment { flex: 2 1 0; padding: 15px 20px 20px; }
+.gfm-avatar { width: 70px; height: 70px; margin-right: 15px; }
+.gfm-name { font-size: 24px; }
+.gfm-comment .ev-col > .fit { margin: 0 0 5px; }
+
+/* Twitter */
+.tw-header { flex-shrink: 0; height: 40%; padding: 20px 20px 10px; }
+.tw-avatar { width: 70px; height: 70px; margin-right: 15px; }
+.tw-name { font-size: 28px; }
+.tw-header .ev-col > .fit { margin-top: 4px; }
+.tw-hashtag { flex: 1 1 0; margin: 5px 20px 20px; }
+
+/* Ebay */
+.eb-bar {
+  flex-shrink: 0;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+}
+
+.eb-search {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.eb-placeholder {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  color: #999999;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.eb-search-button {
+  align-self: stretch;
+  width: 45px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.eb-cart-icon { margin-left: 15px; }
+
+.eb-title {
+  flex-shrink: 0;
+  height: 35%;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 20px 0;
+}
+
+.eb-title > .fit { flex: 1 1 0; }
+
+.eb-action-row {
+  flex-shrink: 0;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 20px;
+  border-bottom: 8px solid #e5e5e5;
+}
+
+.eb-cart {
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: #aaaaaa;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.eb-comment { flex: 1 1 0; padding: 15px 20px 10px; }
+.eb-avatar { width: 70px; height: 70px; margin-right: 15px; }
+.eb-name { font-size: 26px; }
+
+/* Facebook */
+.fb-image {
+  flex-shrink: 0;
+  display: block;
+  width: calc(100% - 30px);
+  margin: 15px 15px 0;
+  aspect-ratio: 1000 / 600;   /* Bilder sind 1000x600 px */
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+.fb-caption { flex: 1 1 0; padding: 15px 20px 10px; }
+
+.fb-action-row {
+  flex-shrink: 0;
+  height: 55px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 20px;
+  border-top: 1px solid #e5e5e5;
+}
+
+.fb-share { margin-left: 15px; }
+.fb-avatar { width: 60px; height: 60px; margin-right: 15px; }
+.fb-name { font-size: 26px; }
+
+/* Handy: gleiche Breite wie die übrigen Karten */
+@media (max-width: 480px) {
+  .voting-view { width: 88%; gap: 20px; }
+}

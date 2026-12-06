@@ -214,7 +214,7 @@ function finishVotingPhase(room) {
   if (room.phase !== 'voting') return;
   clearTimeout(room.timer);
   room.timer = null;
-  room.phase = 'results';
+  room.phase = 'result';
   io.to(room.code).emit('allVotesSubmitted', {
     votes: room.game.votes,
     burns: room.game.burns,
@@ -640,7 +640,7 @@ io.on('connection', (socket) => {
       callback({ ok: false, error: 'Der Raum existiert nicht mehr'});
       return;
     }
-    if (!room.game || room.phase !== 'evaluation') {
+    if (!room.game || room.phase !== 'result') {
       callback({ ok: false, error: 'Die Runde ist noch nicht vorbei' });
       return;
     }

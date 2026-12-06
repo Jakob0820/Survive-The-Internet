@@ -30,8 +30,9 @@ let currentRoom = null;
 let answerSubmitted = false;
 let selectedFacebookOption = null;
 let timerInterval = null;
-let responseSubmitted = false;   // Antwortphase: eigener Kommentar abgeschickt
+let responseSubmitted = false;
 let transitionTimeout = null;
+let voteSubmitted = false;
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 24;
 
 const socket = io();
@@ -82,7 +83,14 @@ const answerError = document.getElementById('answerError');
 const answerWaiting = document.getElementById('answerWaiting');
 const evaluationView = document.getElementById('evaluationWaiting');
 
-const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView];
+const votingView = document.getElementById('votingView');
+const votingContent = document.getElementById('votingContent');
+const voteList = document.getElementById('voteList');
+const voteError = document.getElementById('voteError');
+const voteWaiting = document.getElementById('voteWaiting');
+const votingHint = document.getElementById('votingHint');
+
+const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView];
 
 // Timer-Elemente der Frage- und der Antwortansicht
 const questionTimerUi = {
@@ -522,6 +530,358 @@ function showEvaluationWaiting(){
   evaluationView.classList.remove('hidden');
 }
 
+// ---------- Votingphase ----------
+
+socket.on('votingPhaseStarted', (game) => showVotingView(game));
+socket.on('allVotesSubmitted', () => showEvaluationWaiting());
+
+// Spielerbilder in derselben Reihenfolge wie COLORS (COLOR_IMAGES in colors.js); Index 8 = grau
+const PLAYER_IMAGES = [
+  'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'pink', 'grey',
+].map((name) => 'players/' + name + 'Player.png');
+
+function playerImage(color) {
+  const index = COLORS.indexOf(color);
+  return PLAYER_IMAGES[index === -1 ? 8 : index];
+}
+
+// Datum wie getCurrentDateTime im EvaluationScreen
+function currentDateTime() {
+  const now = new Date();
+  const date = now.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+  const time = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return date + ', ' + time + ' Uhr';
+}
+
+// Kleiner DOM-Baukasten: el('div', 'klasse', [kinder] | 'text')
+function el(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (typeof content === 'string') node.textContent = content;   // textContent: kein HTML aus Antworten
+  else if (Array.isArray(content)) node.append(...content.filter(Boolean));
+  return node;
+}
+
+// Ionicons wie in der App (gleiche Schriftdatei aus @expo/vector-icons, Codes aus glyphmaps/Ionicons.json)
+const ION_GLYPHS = {
+  'pause': 0xf493,
+  'volume-high': 0xf613,
+  'menu': 0xf451,
+  'search': 0xf55f,
+  'cart-outline': 0xf203,
+  'chatbubble-outline': 0xf215,
+  'share-social-outline': 0xf575,
+};
+
+function icon(name, size, className = '') {
+  const node = el('span', 'ion ' + className, String.fromCodePoint(ION_GLYPHS[name]));
+  node.style.fontSize = size + 'px';
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+function avatar(src, className) {
+  const img = el('img', 'ev-avatar ' + className);
+  img.src = src;
+  img.alt = '';
+  return img;
+}
+
+// Wie AutoSizeText: Box mit fester Größe, Schrift wird so groß wie möglich (siehe fitText)
+function fitBox(className, text, min, max, center = false) {
+  const box = el('div', 'fit ' + className + (center ? ' fit-center' : ''), [el('p', 'fit-text', text)]);
+  box.dataset.min = min;
+  box.dataset.max = max;
+  return box;
+}
+
+function fitText(box) {
+  const text = box.firstElementChild;
+  let lo = Number(box.dataset.min);
+  let hi = Number(box.dataset.max);
+  let best = lo;
+  while (lo <= hi) {
+    const size = (lo + hi) >> 1;
+    text.style.fontSize = size + 'px';
+    // passt, wenn nichts unten herausragt und kein Wort breiter als die Box ist
+    const fits = text.offsetHeight <= box.clientHeight && text.scrollWidth <= box.clientWidth + 0.5;
+    if (fits) { best = size; lo = size + 1; } else { hi = size - 1; }
+  }
+  text.style.fontSize = best + 'px';
+}
+
+function fitAllVoteTexts() {
+  if (votingView.classList.contains('hidden')) return;
+  voteList.querySelectorAll('.fit').forEach(fitText);
+}
+
+window.addEventListener('resize', fitAllVoteTexts);
+document.fonts?.ready.then(fitAllVoteTexts);
+
+// Ein Beitrag im Look der jeweiligen Runde – Aufbau und Maße wie renderCardContent im EvaluationScreen
+// (ohne die ausgedachten Statistiken und Icons)
+function buildVoteCardContent(round, { player, answer, response, image, color, light }) {
+  const name = (cls) => {
+    const node = el('p', 'ev-name ' + cls, player.name);
+    node.style.color = color;
+    return node;
+  };
+  const avatarImg = (cls) => avatar(playerImage(player.color), cls);
+  const tinted = (node, prop, value) => { node.style[prop] = value; return node; };
+
+  switch (round) {
+    case 'reddit':
+      return el('div', 'ev ev-reddit', [el('div', 'reddit-inner', [
+        el('div', 'reddit-post', [
+          el('div', 'reddit-header', [
+            avatar(PLAYER_IMAGES[8], 'reddit-avatar'),
+            el('div', 'ev-col', [
+              el('p', 'reddit-username', '████'),
+              fitBox('reddit-date', currentDateTime(), 10, 18),   // einzeilig, schrumpft wie adjustsFontSizeToFit
+            ]),
+          ]),
+          fitBox('reddit-title', response, 16, 50),
+          el('div', 'reddit-actions', [
+            el('span', '', '👍 Like'), el('span', '', '💬 Kommentar'), el('span', '', '↗ Teilen'),
+          ]),
+        ]),
+        el('div', 'reddit-divider'),
+        el('div', 'ev-comment reddit-comment', [
+          avatarImg('reddit-comment-avatar'),
+          el('div', 'ev-col', [name('reddit-comment-name'), fitBox('', answer, 10, 50)]),
+        ]),
+      ])]);
+
+    case 'youtube':
+      return el('div', 'ev ev-youtube', [
+        tinted(el('div', 'yt-bar', [
+          icon('pause', 28, 'yt-icon'),
+          icon('volume-high', 28, 'yt-icon'),
+          el('div', 'yt-track', [
+            tinted(el('div', 'yt-fill'), 'backgroundColor', light),
+            tinted(el('div', 'yt-thumb'), 'backgroundColor', light),
+          ]),
+        ]), 'backgroundColor', color),
+        el('div', 'yt-title', [fitBox('', response, 10, 50)]),
+        el('div', 'ev-comment yt-channel', [
+          avatarImg('yt-avatar'),
+          el('div', 'ev-col', [name('yt-name'), fitBox('', answer, 10, 50)]),
+        ]),
+      ]);
+
+    case 'linkedin':
+      return el('div', 'ev ev-linkedin', [
+        el('div', 'ev-comment li-header', [
+          avatarImg('li-avatar'),
+          el('div', 'ev-col', [
+            name('li-name'),
+            el('p', 'li-recommends', 'empfiehlt'),
+            fitBox('', response, 10, 50),
+          ]),
+        ]),
+        tinted(el('div', 'li-quote', [
+          el('span', 'li-mark', '❝'),
+          fitBox('li-quote-text', answer, 10, 50, true),
+          el('span', 'li-mark li-mark-end', '❞'),
+        ]), 'backgroundColor', color),
+      ]);
+
+    case 'tagesschau': {
+      const news = tinted(el('span', 'ts-news', 'NEWS'), 'color', color);
+      return el('div', 'ev ev-tagesschau', [
+        el('div', 'ts-nav', [
+          tinted(el('div', 'ts-logo', [news, el('span', 'ts-today', 'Today')]), 'backgroundColor', light),
+          tinted(el('div', 'ts-items', [
+            el('span', '', 'Welt'), el('span', '', 'Geld'), el('span', '', 'Essen'),
+          ]), 'backgroundColor', color),
+        ]),
+        el('div', 'ts-headline', [
+          fitBox('ts-headline-box', response, 16, 50),
+          el('p', 'ev-meta ts-date', currentDateTime()),
+        ]),
+        el('div', 'ev-comment ts-comment', [
+          avatarImg('ts-avatar'),
+          el('div', 'ev-col', [name('ts-name'), fitBox('', answer, 16, 30)]),
+        ]),
+      ]);
+    }
+
+    case 'gutefrage': {
+      const title = tinted(el('p', 'gf-header-title', 'Frag ' + player.name + ' etwas!'), 'color', light);
+      return el('div', 'ev ev-gutefrage', [
+        tinted(el('div', 'gf-header', [title]), 'backgroundColor', color),
+        el('div', 'gf-question', [
+          tinted(el('div', 'gf-time-bar'), 'backgroundColor', light),
+          el('div', 'gf-question-row', [fitBox('', response, 10, 50, true)]),
+        ]),
+        el('div', 'ev-comment gf-answer', [
+          avatarImg('gf-avatar'),
+          el('div', 'ev-col', [name('gf-name'), fitBox('', answer, 10, 50)]),
+        ]),
+      ]);
+    }
+
+    case 'gofundme':
+      return el('div', 'ev ev-gofundme', [
+        tinted(el('div', 'gfm-header', [
+          el('div', '', [el('span', 'gfm-go', 'Go'), el('span', 'gfm-fundme', 'FundMe')]),
+          icon('menu', 30, 'ion-white'),
+        ]), 'backgroundColor', color),
+        el('div', 'gfm-title', [fitBox('', response, 10, 50)]),
+        el('div', 'gfm-action-row', [
+          tinted(el('span', 'gfm-button', 'JETZT\nHELFEN'), 'backgroundColor', light),
+        ]),
+        el('div', 'ev-comment gfm-comment', [
+          avatarImg('gfm-avatar'),
+          el('div', 'ev-col', [name('gfm-name'), fitBox('', answer, 10, 50)]),
+        ]),
+      ]);
+
+    case 'twitter': {
+      const hashtag = fitBox('tw-hashtag', response, 10, 40);
+      hashtag.style.color = color;
+      return el('div', 'ev ev-twitter', [
+        el('div', 'ev-comment tw-header', [
+          avatarImg('tw-avatar'),
+          el('div', 'ev-col', [name('tw-name'), fitBox('', answer, 10, 40)]),
+        ]),
+        hashtag,
+      ]);
+    }
+
+    case 'ebay':
+      return el('div', 'ev ev-ebay', [
+        tinted(el('div', 'eb-bar', [
+          el('div', 'eb-search', [
+            el('span', 'eb-placeholder', 'Wonach suchst du?'),
+            tinted(el('div', 'eb-search-button', [icon('search', 20, 'ion-white')]), 'backgroundColor', light),
+          ]),
+          icon('cart-outline', 30, 'ion-white eb-cart-icon'),
+        ]), 'backgroundColor', color),
+        el('div', 'eb-title', [fitBox('', response, 10, 40)]),
+        el('div', 'eb-action-row', [el('span', 'eb-cart', 'IN DEN WARENKORB')]),
+        el('div', 'ev-comment eb-comment', [
+          avatarImg('eb-avatar'),
+          el('div', 'ev-col', [name('eb-name'), fitBox('', answer, 10, 35)]),
+        ]),
+      ]);
+
+    case 'facebook': {
+      const photo = el('img', 'fb-image');
+      photo.alt = '';
+      if (image) photo.src = image;
+      photo.addEventListener('load', fitAllVoteTexts);   // Bild ändert die Höhe → Text neu einpassen
+      return el('div', 'ev ev-facebook', [
+        photo,
+        el('div', 'ev-comment fb-caption', [
+          avatarImg('fb-avatar'),
+          el('div', 'ev-col', [name('fb-name'), fitBox('', response, 10, 35)]),
+        ]),
+        el('div', 'fb-action-row', [
+          icon('chatbubble-outline', 22, 'ion-grey'),
+          icon('share-social-outline', 22, 'ion-grey fb-share'),
+        ]),
+      ]);
+    }
+
+    default: // google_maps
+      return el('div', 'ev ev-maps', [
+        tinted(el('div', 'maps-top', [avatarImg('maps-avatar'), name('maps-name')]), 'backgroundColor', light),
+        el('div', 'maps-content', [
+          fitBox('maps-answer', answer, 10, 50),
+          el('p', 'ev-meta', currentDateTime()),
+          el('p', 'ev-meta maps-label', 'Eingecheckt bei:'),
+          el('div', 'maps-location', [el('span', 'maps-pin', '📍'), fitBox('', response, 10, 50)]),
+        ]),
+      ]);
+  }
+}
+
+function showVotingView(game){
+  const myIndex = game.players.findIndex((p) => p.id === socket.id);
+  const me = game.players[myIndex];
+  if (!me) return;
+
+  stopTimer();
+  stopTransition();
+  hideAllViews();
+  voteWaiting.classList.add('hidden');
+  votingHint.classList.remove('hidden');
+  votingView.classList.remove('hidden');
+  votingContent.classList.remove('hidden');
+  document.getElementById('votingTitle').textContent = 'Abstimmen';
+  window.scrollTo(0, 0);
+
+  voteList.innerHTML = '';
+  voteError.textContent = '';
+  voteSubmitted = false;
+
+  const round = game.rounds[game.roundIndex];
+
+  game.evaluationOrder.forEach((entry) => {
+    const answerIndex = game.shuffledIndices[entry];
+    const author = game.players[answerIndex];
+    const imageKey = game.facebookImages?.[answerIndex];
+
+    const item = el('div', 'vote-item');
+    const button = el('button', 'vote-card');
+    button.type = 'button';
+
+    button.appendChild(buildVoteCardContent(round, {
+      player: author,
+      answer: game.answers[answerIndex] ?? '',
+      response: game.responses[entry] ?? '',
+      image: imageKey ? 'facebook_images/' + imageKey + 'Image.png' : null,
+      color: author.color,
+      light: tinycolor(author.color).lighten(25).brighten(10).toHexString(),
+    }));
+    item.appendChild(button);
+
+    if (entry === myIndex) {
+      button.disabled = true;
+      item.appendChild(el('p', 'vote-own', 'Deine eigene Karte'));
+    } else {
+      button.setAttribute('aria-label', 'Für ' + author.name + ' abstimmen');
+      button.onclick = () => submitVote(entry);
+    }
+
+    voteList.appendChild(item);
+  });
+
+  // erst messen, wenn die Karten sichtbar im Layout sind
+  requestAnimationFrame(fitAllVoteTexts);
+
+  if (game.voteSubmitted?.[myIndex]) {
+    showVoteWaiting();
+  }
+}
+
+function submitVote(entryIndex) {
+  if (voteSubmitted) return;
+  voteSubmitted = true;
+
+  socket.timeout(5000).emit('submitVote', { voteIndex: entryIndex }, (err, response) => {
+    if (err || !response.ok) {
+      voteSubmitted = false;
+      voteError.textContent = err ? 'Server nicht erreichbar' : response.error;
+      window.scrollTo({ top: 0, behavior: 'smooth' });   // Fehler steht oben in der Kopfkarte
+      return;
+    }
+    showVoteWaiting();
+  });
+}
+
+function showVoteWaiting(){
+  stopTimer();
+  stopTransition();
+  votingContent.classList.add('hidden');
+  votingHint.classList.add('hidden');
+  voteError.textContent = '';
+  voteWaiting.classList.remove('hidden');
+  document.getElementById('votingTitle').textContent = "Abgestimmt!";
+  window.scrollTo(0, 0);
+}
+
 responseForm.addEventListener('submit', (event) => {
   event.preventDefault();
   submitResponse();
@@ -550,7 +910,9 @@ socket.on('connect', () => {
     }
     renderRoom(response.room);
     const phase = response.room.phase;
-    if (response.game && (phase === 'evaluation')) {
+    if (response.game && (phase === 'voting')) {
+      showVotingView(response.game)
+    } else if (response.game && (phase === 'evaluation' || phase === 'result')) {
       showEvaluationWaiting();
     } else if (response.game && (phase === 'answer')) {
       enterAnswerPhase(response.game, 0);
