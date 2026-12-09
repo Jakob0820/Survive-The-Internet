@@ -201,13 +201,7 @@ function finishAnswerPhase(room) {
 
   room.game.responses = room.game.responses.map((r) => r ?? '');
   // responses[i] stammt von players[i] und kommentiert answers[shuffledIndices[i]]
-  io.to(room.code).emit('allResponsesSubmitted', {
-    responses: room.game.responses ,
-    answers: room.game.answers,
-    shuffledIndices: room.game.shuffledIndices,
-    facebookImages: room.game.facebookImages,
-    isFacebookRound: room.game.rounds[room.game.roundIndex] === 'facebook',
-  });
+  io.to(room.code).emit('allResponsesSubmitted', gameStateFor(room));
 }
 
 function finishVotingPhase(room) {
@@ -215,10 +209,7 @@ function finishVotingPhase(room) {
   clearTimeout(room.timer);
   room.timer = null;
   room.phase = 'result';
-  io.to(room.code).emit('allVotesSubmitted', {
-    votes: room.game.votes,
-    burns: room.game.burns,
-  });
+  io.to(room.code).emit('allVotesSubmitted', gameStateFor(room));
 }
 
 app.use(express.json());

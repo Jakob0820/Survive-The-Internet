@@ -794,6 +794,166 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   font-display: block;
 }
 
+/* ---------- Auswertung – eine Karte nach der anderen ---------- */
+
+/* Karte + Punkteleiste untereinander; feste Höhe, damit beim Kartenwechsel nichts springt
+   (500 Karte + 20 Abstand + 130 Punkteleiste) */
+.tally-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 650px;
+}
+
+/* Wrapper um die Karte – ohne overflow:hidden, damit die Pille überstehen darf.
+   Poppt mit leichtem Überschwinger auf (wie der Spring in der App) … */
+.tally-item {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  animation: tallyCardIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* … und fliegt nach links raus */
+.tally-item.leaving {
+  animation: tallyCardOut 0.35s ease-in forwards;
+}
+
+.tally-card { cursor: default; }
+.tally-card:active:not(:disabled) { transform: none; }
+
+/* Pille mit den 👍 oben rechts, ragt über den Kartenrand (wie tallyFlames / tallyFlamesPill) */
+.tally-pill {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  max-width: calc(100% + 10px);
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: rgb(83, 83, 83);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  animation: fadeIn 0.2s ease-out both;
+}
+
+.tally-thumb {
+  display: inline-block;
+  margin: 0 2px;
+  font-size: 30px;
+  line-height: 1.2;
+  /* animation-delay setzt das JS (j * 180ms); backwards = vorher unsichtbar */
+  animation: tallyThumbPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.tally-no-votes {
+  margin: 0;
+  padding: 4px 0;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+/* Punkteleiste unter der Karte (wie tallyPointsBox), fährt von unten ein */
+.tally-points {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 120px;
+  margin-top: 20px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+  animation: tallyPointsIn 0.35s ease-out both;
+}
+
+/* blendet beim Kartenwechsel aus (pointsAnim → 0 in 200 ms) */
+.tally-points.leaving {
+  animation: tallyPointsOut 0.2s ease-in forwards;
+}
+
+.tally-label {
+  margin: 5px 0 0 14px;
+  color: #999999;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+/* Ein Spieler mit seinen Punkten; --chip-color = Spielerfarbe (per JS gesetzt) */
+.tally-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 14px;
+}
+
+.tally-chip-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--chip-color, var(--text));
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tally-chip-points {
+  flex-shrink: 0;
+  margin: 0;
+  color: #000000;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;   /* Ziffern springen beim Hochzählen nicht */
+}
+
+.tally-chip-points::before { content: '+'; }
+
+/* Kommentar-Autor groß, Antwort-Autor kleiner (Primary / Secondary in der App) */
+.tally-chip.primary .tally-chip-name { font-size: 26px; }
+.tally-chip.primary .tally-chip-points { font-size: 32px; }
+.tally-chip.secondary .tally-chip-name { font-size: 18px; }
+.tally-chip.secondary .tally-chip-points { font-size: 24px; }
+
+@keyframes tallyCardIn {
+  from { transform: scale(0.6); opacity: 0; }
+}
+
+@keyframes tallyCardOut {
+  to { transform: translateX(-120%) rotate(-6deg); opacity: 0; }
+}
+
+@keyframes tallyThumbPop {
+  0%   { transform: scale(0); opacity: 0; }
+  70%  { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@keyframes tallyPointsIn {
+  from { transform: translateY(30px); opacity: 0; }
+}
+
+@keyframes tallyPointsOut {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tally-item,
+  .tally-item.leaving,
+  .tally-pill,
+  .tally-thumb,
+  .tally-points,
+  .tally-points.leaving { animation-duration: 0.01s; }
+}
+
 .ion {
   flex-shrink: 0;
   font-family: 'Ionicons';

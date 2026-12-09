@@ -141,7 +141,7 @@
   <div id="votingView" class="voting-view hidden">
     <div class="card voting-head">
       <h2 class="game-title" id="votingTitle">Abstimmen</h2>
-      <p id="votingHint" class="answer-prompt">Wähle für den Spieler, der am lächerlichsten aussieht!</p>
+      <p id="votingHint" class="answer-prompt">Klicke auf die Karte, die am lächerlichsten aussieht!</p>
       <p id="voteError" class="error"></p>
 
       <div id="voteWaiting" class="game-waiting hidden">
@@ -153,6 +153,15 @@
     <div id="votingContent">
       <div id="voteList" class="vote-list"></div>
     </div>
+  </div>
+
+  <!-- 9. Auswertung -->
+  <div id="tallyView" class="voting-view hidden">
+    <div class="card voting-head">
+      <h2 class="game-title">Auswertung</h2>
+      <p id="tallyProgress" class="answer-prompt"></p>
+    </div>
+    <div id="tallyStage" class="tally-stage"></div>
   </div>
 
   <!-- Bestätigung beim Verlassen -->

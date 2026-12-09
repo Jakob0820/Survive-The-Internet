@@ -323,7 +323,7 @@ export default function App() {
       setFirstAnswers(data.answers);
       setFacebookImages(data.facebookImages.map((key) => (key ? FACEBOOK_IMAGES[key] : null)));
 
-      console.log('Kommentare:', data.answers);
+      console.log('Antworten:', data.answers);
 
       const { language, players, currentType } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
@@ -365,6 +365,8 @@ export default function App() {
     // Alle Kommentare sind da: responses[i] stammt von players[i] (gleiche Reihenfolge wie lokal secondAnswers)
     const handleAllResponsesSubmitted = (data) => {
       setSecondAnswers(data.responses);
+
+      console.log('Kommentare:', data.responses);
       
       const { players } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
@@ -374,9 +376,10 @@ export default function App() {
         return;
       }
 
-      setEvaluationData(buildEvaluationData(data));
-
+      const combined = buildEvaluationData(data);
+      setEvaluationData(combined);
       const order = shuffleArray(combined.map((_, i) => i));
+
       setEvaluationOrder(order);
       setCurrentPlayerIndex(0);
       setIsEvaluating(true);
@@ -384,7 +387,7 @@ export default function App() {
     }
 
     const buildEvaluationData = (data) => {
-      const isFacebookRound = data.rounds[data.roundIndex] === 'facebook';
+      const isFacebookRound = data.rounds[data.roundIndex] === ROUND_TYPE.FACEBOOK;
       return data.shuffledIndices.map((originalIndex, i) => ({
         originalIndex,
         originalAnswer: data.answers[originalIndex],

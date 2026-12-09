@@ -82,6 +82,9 @@ const submitResponseButton = document.getElementById('submitResponseButton');
 const answerError = document.getElementById('answerError');
 const answerWaiting = document.getElementById('answerWaiting');
 const evaluationView = document.getElementById('evaluationWaiting');
+const tallyView = document.getElementById('tallyView');
+const tallyStage = document.getElementById('tallyStage');
+const tallyProgress = document.getElementById('tallyProgress');
 
 const votingView = document.getElementById('votingView');
 const votingContent = document.getElementById('votingContent');
@@ -90,7 +93,7 @@ const voteError = document.getElementById('voteError');
 const voteWaiting = document.getElementById('voteWaiting');
 const votingHint = document.getElementById('votingHint');
 
-const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView];
+const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView, tallyView];
 
 // Timer-Elemente der Frage- und der Antwortansicht
 const questionTimerUi = {
@@ -109,6 +112,7 @@ function hideAllViews() {
 }
 
 function showJoinView(errorText = '') {
+  tallyRun++;
   stopTimer();
   stopTransition();
   hideAllViews();
@@ -377,6 +381,7 @@ answerForm.addEventListener('submit', (event) => {
 
 // Zeigt erst die Transition und dann die Frage
 function enterGame(game, fallbackTransitionMs = DEFAULT_TRANSITION_MS) {
+  tallyRun++;
   // Der Server schickt die Restzeit inklusive Übergang
   const hasTimer = game.timeLeftMs != null;
   const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
@@ -533,7 +538,7 @@ function showEvaluationWaiting(){
 // ---------- Votingphase ----------
 
 socket.on('votingPhaseStarted', (game) => showVotingView(game));
-socket.on('allVotesSubmitted', () => showEvaluationWaiting());
+socket.on('allVotesSubmitted', (game) => showVoteResults(game));
 
 // Spielerbilder in derselben Reihenfolge wie COLORS (COLOR_IMAGES in colors.js); Index 8 = grau
 const PLAYER_IMAGES = [
@@ -880,6 +885,124 @@ function showVoteWaiting(){
   voteWaiting.classList.remove('hidden');
   document.getElementById('votingTitle').textContent = "Abgestimmt!";
   window.scrollTo(0, 0);
+}
+
+const POINTS_RESPONSE = 80;
+const POINTS_ANSWER = 30;
+let tallyRun = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function showVoteResults(game) {
+  const run = ++tallyRun;
+  stopTimer();
+  stopTransition();
+  hideAllViews();
+  tallyView.classList.remove('hidden');
+
+  const round = game.rounds[game.roundIndex];
+  const order = game.evaluationOrder;
+
+  for (let k = 0; k < order.length; k++) {
+    if (run !== tallyRun) return;
+    const entry = order[k];
+    const votes = game.votes[entry] ?? 0;
+
+    tallyProgress.textContent = `Karte ${k + 1} von ${order.length}`;
+    // Wrapper ohne overflow:hidden, damit die Pille oben rechts über den Kartenrand ragen kann
+    const card = buildTallyCard(game, round, entry);
+    const item = el('div', 'tally-item', [card]);
+    tallyStage.replaceChildren(item);
+    card.querySelectorAll('.fit').forEach(fitText);
+
+    // Zeiten wie runTally / playTallyReveal im EvaluationScreen:
+    // erste Karte: 900 ms Verzögerung + 500 ms Zurückspulen, danach 350 ms Einschieben
+    await sleep(k === 0 ? 900 + 500 : 350);
+    item.appendChild(buildThumbs(votes));
+    // 👍 alle 180 ms, der letzte Spring schwingt noch ca. 650 ms aus
+    await sleep(votes ? (votes - 1) * 180 + 650 : 0);
+    // Punkteleiste unter der Karte (wie tallyPointsBox), zählt nach 350 + 200 ms los
+    const points = buildPoints(game, entry, votes);
+    tallyStage.appendChild(points);
+    // Leiste 350 + Pause 200 + Hochzählen 900 + Stehenlassen 3000
+    await sleep(350 + 200 + 900 + 3000);
+
+    // letzte Karte bleibt stehen, danach direkt weiter (wie onShowResult)
+    if (k < order.length - 1) {
+      item.classList.add('leaving');     // Karte fliegt raus
+      points.classList.add('leaving');   // Leiste blendet aus (200 ms)
+      await sleep(350);
+    }
+  }
+  if (run === tallyRun) showEvaluationWaiting();
+}
+
+function buildTallyCard(game, round, entry){
+  const answerIndex = game.shuffledIndices[entry];
+  const author = game.players[answerIndex];
+  const imageKey = game.facebookImages?.[answerIndex];
+  const card = el('div', 'vote-card tally-card');
+
+  card.appendChild(buildVoteCardContent(round, {
+    player: author,
+    answer: game.answers[answerIndex] ?? '',
+    response: game.responses[entry] ?? '',
+    image: imageKey ? 'facebook_images/' + imageKey + 'Image.png' : null,
+    color: author.color,
+    light: tinycolor(author.color).lighten(25).brighten(10).toHexString(),
+  }));
+
+  return card;
+}
+
+function buildThumbs(votes) {
+  const pill = el('div', 'tally-pill');
+
+  if (votes === 0) {
+    pill.appendChild(el('p', 'tally-no-votes', 'Keine Stimmen'));
+    return pill;
+  }
+
+  for (let j = 0; j < votes; j++) {
+    const thumb = el('span', 'tally-thumb', '👍');
+    thumb.style.animationDelay = j * 180 + 'ms';
+    pill.appendChild(thumb);
+  }
+  return pill;
+}
+
+function buildPoints(game, entry, votes) {
+  const responseAuthor = game.players[entry];
+  const answerAuthor = game.players[game.shuffledIndices[entry]];
+
+  return el('div', 'tally-points', [
+    el('p', 'tally-label', 'Punkte'),
+    buildChip(responseAuthor, votes * POINTS_RESPONSE, 'primary'),
+    buildChip(answerAuthor, votes * POINTS_ANSWER, 'secondary'),
+  ]);
+}
+
+function buildChip(player, points, variant) {
+  const value = el('p', 'tally-chip-points', '0');
+  const chip = el('div', 'tally-chip ' + variant, [
+    el('p', 'tally-chip-name', player.name),
+    value,
+  ]);
+  chip.style.setProperty('--chip-color', player.color);
+
+  // Leiste fährt 350 ms ein, dann 200 ms Pause wie in der App
+  setTimeout(() => countUp(value, points, 900), 550);
+  return chip;
+}
+
+function countUp(node, target, duration) {
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min((now - start) / duration, 1);
+    const eased = 1 - (1 - t) ** 3;               // = Easing.out(Easing.cubic)
+    node.textContent = Math.round(target * eased);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 responseForm.addEventListener('submit', (event) => {
