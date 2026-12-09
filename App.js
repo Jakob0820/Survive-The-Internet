@@ -82,6 +82,7 @@ export default function App() {
   const [joinMessage, setJoinMessage] = useState(''); // Übersetzungs-Key, z. B. 'room.closed'
   const [onlineAnswerSubmitted, setOnlineAnswerSubmitted] = useState(false); // Online: eigene Antwort abgeschickt
   const [onlineResponseSubmitted, setOnlineResponseSubmitted] = useState(false); // Online: eigener Kommentar abgeschickt
+  const isOnlineGuest = isOnline && !roomPlayers.find((p) => p.id === socket.id)?.isHost;
 
   //Logik für Antwort Setup
   const [firstAnswers, setFirstAnswers] = useState([]);
@@ -322,7 +323,7 @@ export default function App() {
       setFirstAnswers(data.answers);
       setFacebookImages(data.facebookImages.map((key) => (key ? FACEBOOK_IMAGES[key] : null)));
 
-      console.log('Kommentare:', data.answers);
+      console.log('Antworten:', data.answers);
 
       const { language, players, currentType } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
@@ -364,6 +365,8 @@ export default function App() {
     // Alle Kommentare sind da: responses[i] stammt von players[i] (gleiche Reihenfolge wie lokal secondAnswers)
     const handleAllResponsesSubmitted = (data) => {
       setSecondAnswers(data.responses);
+
+      console.log('Kommentare:', data.responses);
       
       const { players } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
@@ -372,23 +375,38 @@ export default function App() {
         setCurrentScreen('evaluationWaiting');
         return;
       }
-      
-      const combined = data.shuffledIndices.map((originalIndex, i) => ({
-        originalIndex,
-        originalAnswer: data.answers[originalIndex],
-        response: data.responses[i],
-        stats: createFakeStats(),
-        image: data.isFacebookRound ? (FACEBOOK_IMAGES[data.facebookImages[originalIndex]] ?? null) : null,
-      }));
 
+      const combined = buildEvaluationData(data);
       setEvaluationData(combined);
-
       const order = shuffleArray(combined.map((_, i) => i));
+
       setEvaluationOrder(order);
       setCurrentPlayerIndex(0);
       setIsEvaluating(true);
       setCurrentScreen('transition');
     }
+
+    const buildEvaluationData = (data) => {
+      const isFacebookRound = data.rounds[data.roundIndex] === ROUND_TYPE.FACEBOOK;
+      return data.shuffledIndices.map((originalIndex, i) => ({
+        originalIndex,
+        originalAnswer: data.answers[originalIndex],
+        response: data.responses[i],
+        stats: createFakeStats(),
+        image: isFacebookRound ? (FACEBOOK_IMAGES[data.facebookImages[originalIndex]] ?? null) : null,
+      }));
+    };
+
+    const handleVotingPhaseStarted = (data) => {
+      const { players } = latestRef.current;
+      const isHost = players.find((p) => p.id === socket.id)?.isHost;
+      if (isHost) return;                       // Host ist schon im EvaluationScreen
+
+      setEvaluationData(buildEvaluationData(data));
+      setEvaluationOrder(data.evaluationOrder); // dieselbe Reihenfolge wie beim Host
+      setCurrentPlayerIndex(0);
+      setCurrentScreen('evaluation');           // direkt, ohne Transition
+    };
 
     //Hier werden die Antworten von Server gehandled
     socket.on('gameStarted', handleGameStarted);
@@ -750,7 +768,7 @@ export default function App() {
 
       {currentScreen === 'evaluation' && (
         <EvaluationScreen
-          onShowResult={() => setCurrentScreen('result')}
+          onShowResult={() => setCurrentScreen(isOnlineGuest ? 'evaluationWaiting' : 'result')}
           players = {players}
           playerCount = {playerCount}
           currentPlayerIndex = {currentPlayerIndex}
@@ -764,6 +782,9 @@ export default function App() {
           tertiaryColor={currentRoundObj?.color[2]}
           gameMode={currentRoundObj?.categoryName}
           onVote={handleVote}
+          isOnline={isOnline}
+          ownPlayerIndex={roomPlayers.findIndex((p) => p.id === socket.id)}
+          startInVoting={isOnlineGuest}
         />
       )}
 

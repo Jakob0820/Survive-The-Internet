@@ -19,7 +19,9 @@ SafeAreaView,
 Dimensions,
 PanResponder,
 Pressable,
+Alert,
 } from 'react-native';
+import { socket, request } from '../constants/socket';
 
 const splitWords = str => str.split(/\s+/).filter(Boolean);
 
@@ -183,6 +185,9 @@ secondaryColor,
 tertiaryColor,
 gameMode,
 onVote,
+isOnline,
+ownPlayerIndex,
+startInVoting,
 
 }) {
 const { language, t } = useLanguage();
@@ -194,13 +199,15 @@ const [typedChars, setTypedChars] = useState(0);
 const stampAnim = useRef(new Animated.Value(0)).current;
 const [stampActive, setStampActive] = useState(false);
 
-const [allRevealed, setAllRevealed] = useState(false);
+const [allRevealed, setAllRevealed] = useState(startInVoting);
 const [revealIndex, setRevealIndex] = useState(0);
 
 const [votesLeft, setVotesLeft] = useState(playerCount);
 const votingDone = votesLeft <= 0;
 const votesCast = playerCount - votesLeft;
-const voter = players[Math.min(votesCast, playerCount - 1)];
+const voter = isOnline ? players[ownPlayerIndex] : players[Math.min(votesCast, playerCount - 1)];
+const [hasVoted, setHasVoted] = useState(false);
+const voteLockRef = useRef(false);
 
 const stampScale = useRef(new Animated.Value(0.3)).current;
 const stampOpacity = useRef(new Animated.Value(0)).current;
@@ -241,12 +248,34 @@ const playVoteFeedback = () => {
     voteAnim.current.start();
 };
 
-const handleVote = () => {
+const handleVote = async () => {
     if (isSwiping.current || votesLeft <= 0) return;
+
     if (isOwnCard) {
         playDenyFeedback();
         return;
     }
+
+    if (isOnline){
+        if (hasVoted || voteLockRef.current) return;
+        voteLockRef.current = true; 
+
+        const entry = evaluationOrder[displayIndex];
+        const response = await request('submitVote', { voteIndex: entry });
+        if (!response.ok) {
+            voteLockRef.current = false;   
+            Alert.alert(
+                t('room.error'),
+                response.unreachable ? t('room.serverUnreachable') : (response.error ?? t('room.unknownError'))
+            );
+            return;
+        }
+        setHasVoted(true);
+        playVoteFeedback();
+        playVoteSound();
+        return;
+    }
+
     onVote(evaluationOrder[displayIndex]);
     setCardVotes((prev) =>
         prev.map((v, i) => (i === evaluationOrder[displayIndex] ? v + 1 : v))
@@ -315,7 +344,7 @@ const cardOpacity = useRef(new Animated.Value(0)).current;
 const cardScale = useRef(new Animated.Value(0.9)).current;
 
 const displayIndex = allRevealed ? revealIndex : currentPlayerIndex;
-const isOwnCard = !votingDone && evaluationOrder[displayIndex] === votesCast;
+const isOwnCard = !votingDone && evaluationOrder[displayIndex] === (isOnline ? ownPlayerIndex : votesCast);
 
 const STEP = SCREEN_WIDTH;
 const SWIPE_THRESHOLD = 100;
@@ -481,6 +510,16 @@ useEffect(() => {
     const nextTimer = setTimeout(() => {
         if (currentPlayerIndex >= playerCount - 1) {
             setAllRevealed(true);
+            if (isOnline) {
+                request('startVotingPhase', { order: evaluationOrder }).then((response) => {
+                    if (!response.ok) {
+                        Alert.alert(
+                            t('room.error'),
+                            response.unreachable ? t('room.serverUnreachable') : (response.error ?? t('room.unknownError'))
+                        );
+                    }
+                });
+            }
             revealIndexRef.current = currentPlayerIndex;
             scrollX.setValue(-currentPlayerIndex * STEP);
             setRevealIndex(currentPlayerIndex);
@@ -625,6 +664,20 @@ useEffect(() => {
     };
 
 }, [allRevealed]);
+
+//Online allVotesSubmitted empfangen
+useEffect(() => {
+  if (!isOnline) return;
+  const handleAllVotes = ({ votes }) => {
+    votes.forEach((count, entry) => {
+      for (let k = 0; k < count; k++) onVote(entry);   // App.js zählt Votes + Burns wie lokal
+    });
+    setCardVotes(votes);    // cardVotes ist schon nach Eintrags-Index sortiert → passt direkt
+    setVotesLeft(0);        // → votingDone → bestehende Auszählung startet
+  };
+  socket.on('allVotesSubmitted', handleAllVotes);
+  return () => socket.off('allVotesSubmitted', handleAllVotes);
+}, [isOnline, onVote]);
 
 const panResponder = useMemo(() => {
     const snapTo = (target) => {
@@ -1477,7 +1530,8 @@ if (showResult) {
                                             disabled={
                                                 !allRevealed ||
                                                 votingDone ||
-                                                i !== revealIndex
+                                                i !== revealIndex ||
+                                                (isOnline && hasVoted)
                                             }
                                             onPress={() => {
                                                 handleVote();
@@ -1602,9 +1656,11 @@ if (showResult) {
                                 <Text style={styles.voterLabel} numberOfLines={1}>
                                     {votingDone
                                         ? t('evaluation.allVotesCast')
-                                        : isOwnCard
-                                            ? t('evaluation.ownCard')
-                                            : t('evaluation.yourTurn')}
+                                        : isOnline && hasVoted
+                                            ? t('game.waitForPlayers')
+                                            : isOwnCard
+                                                ? t('evaluation.ownCard')
+                                                : t('evaluation.yourTurn')}
                                 </Text>
                                 <Text
                                     style={[styles.voterName, { color: voter?.color }]}
@@ -1614,10 +1670,13 @@ if (showResult) {
                                 </Text>
 
                                 <View style={styles.fireRow}>
-                                    {Array.from({ length: playerCount }).map((_, i) => (
+                                    {Array.from({ length: isOnline ? 1 : playerCount }).map((_, i) => (
                                         <Text
                                             key={i}
-                                            style={[styles.fireToken, i < votesCast && styles.fireTokenUsed]}
+                                            style={[
+                                                styles.fireToken,
+                                                (isOnline ? hasVoted : i < votesCast) && styles.fireTokenUsed,
+                                                ]}
                                         >
                                             👍
                                         </Text>
