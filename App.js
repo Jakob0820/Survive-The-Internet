@@ -414,12 +414,14 @@ export default function App() {
     socket.on('answerPhaseStarted', handleAnswerPhaseStarted);
     socket.on('allResponsesSubmitted', handleAllResponsesSubmitted);
     socket.on('nextRoundStarted', handleNextRoundStarted);
+    socket.on('votingPhaseStarted', handleVotingPhaseStarted);
     return () => {
       socket.off('gameStarted', handleGameStarted);
       socket.off('allAnswersSubmitted', handleAllAnswersSubmitted);
       socket.off('answerPhaseStarted', handleAnswerPhaseStarted);
       socket.off('allResponsesSubmitted', handleAllResponsesSubmitted);
       socket.off('nextRoundStarted', handleNextRoundStarted);
+      socket.off('votingPhaseStarted', handleVotingPhaseStarted);
     }
   }, []);
     

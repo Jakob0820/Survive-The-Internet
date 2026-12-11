@@ -100,21 +100,21 @@ function removePlayer(room, player) {
     deleteRoom(room, true);
     return;
   }
+  const index = room.players.indexOf(player);
 
   if (room.phase === 'lobby') {
     room.players = room.players.filter((p) => p !== player);
-  } else if (room.phase === 'voting' && !room.game.voteSubmitted[index]) {
-    recordVote(room, index, null);
   } else {
     // Im Spiel bleibt der Spieler in der Liste, damit answers[i] ↔ players[i] stimmt
     player.connected = false;
     player.left = true;
-    const index = room.players.indexOf(player);
     // Leere Antwort eintragen, damit niemand auf ihn wartet
     if (room.phase === 'question' && !room.game.submitted[index]) {
       recordAnswer(room, index, '', null);
     } else if (room.phase === 'answer' && !room.game.responseSubmitted[index]) {
       recordResponse(room, index, '');
+    } else if (room.phase === 'voting' && !room.game.voteSubmitted[index]) {
+      recordVote(room, index, null )
     }
   }
 
@@ -150,7 +150,9 @@ function recordResponse(room, index, response) {
 function recordVote(room, index, voteIndex) {
   if (voteIndex !== null) {
     room.game.votes[voteIndex] += 1;
+    room.game.totalVotes[voteIndex] += 1;
     room.game.burns[room.game.shuffledIndices[voteIndex]] += 1;
+    room.game.totalBurns[room.game.shuffledIndices[voteIndex]] += 1;
   }
   
   room.game.voteSubmitted[index] = true;
@@ -434,6 +436,8 @@ io.on('connection', (socket) => {
       return;
     }
 
+    const n = room.players.length;
+
     room.phase = 'question';
     room.game = {
       rounds,
@@ -444,6 +448,8 @@ io.on('connection', (socket) => {
       answers: Array(room.players.length).fill(null),        // answers[i] stammt von room.players[i]
       facebookOptions: Array(room.players.length).fill(null),
       submitted: Array(room.players.length).fill(false),
+      totalVotes: Array(n).fill(0),
+      totalBurns: Array(n).fill(0),
     };
 
     startPhaseTimer(room, TRANSITION_MS, finishQuestionPhase);
@@ -655,7 +661,9 @@ io.on('connection', (socket) => {
     room.phase = 'question';
     room.game = {
       rounds: room.game.rounds,
-      duration: room.game.duration, 
+      duration: room.game.duration,
+      totalVotes: room.game.totalVotes,
+      totalBurns: room.game.totalBurns,
       roundIndex: nextIndex,
       questions,
       facebookQuestions,
