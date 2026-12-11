@@ -954,6 +954,151 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   .tally-points.leaving { animation-duration: 0.01s; }
 }
 
+/* ---------- Ergebnisse ---------- */
+
+/* Eine weiße Karte (card im ResultScreen), poppt wie popScale/popOpacity auf */
+.result-view {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 380px;
+  overflow: hidden;
+  border-radius: 30px;
+  background: #ffffff;
+  box-shadow: 0 10px 15px rgba(0, 0, 0, 0.25);
+  animation: resultPopIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Schwarzer Kopf mit grauer Unterkante (header / headerText).
+   .result-view davor, damit es die Regeln von .card (weiß, Padding, Schatten) überschreibt */
+.result-view .result-head {
+  width: 100%;          /* .card wird auf schmalen Bildschirmen auf 88 % gesetzt */
+  max-width: none;
+  padding: 24px 20px;
+  border-bottom: 6px solid #aaaaaa;
+  border-radius: 0;
+  background: #000000;
+  box-shadow: none;
+}
+
+.result-view .result-head .game-title {
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+/* Liste (list / listContent); ab 5 Spielern scrollbar wie VISIBLE_ROWS */
+.result-list {
+  max-height: calc(5 * 72px);
+  margin-top: 10px;
+  padding: 0 16px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Innerer Container mit fester Höhe (Spieler × 72, setzt client.js) – wie die View im ScrollView */
+.result-rows {
+  position: relative;
+}
+
+/* Jede Zeile liegt absolut oben; ihren Platz bestimmt nur translateY (setzt client.js).
+   Der Wechsel auf den neuen Platz federt wie der Spring in der App (friction 7, tension 60) */
+.resultList-item {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  transition: transform 0.7s cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+
+/* Aufsteiger rutschen über die anderen und poppen kurz auf 106 % (scales in der App).
+   Eigene scale-Eigenschaft, damit sie sich nicht mit dem translateY beißt */
+.resultList-item.climbing {
+  z-index: 2;
+  animation: resultClimb 0.5s ease-out;
+}
+
+/* Eine Zeile, 72 hoch wie ROW_HEIGHT */
+.listItem-content {
+  display: flex;
+  align-items: center;
+  height: 72px;
+}
+
+/* Box ums Spielerbild, damit der Pokal darüber liegen kann (avatarBox) */
+.result-avatar-box {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Pokal für Platz 1 – oben links schräg auf dem Bild (crownIcon) */
+.result-trophy {
+  position: absolute;
+  top: -4px;
+  left: 2px;
+  z-index: 1;
+  color: #f5c518;
+  rotate: -15deg;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+  animation: resultTrophyIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Spielerbild (avatarBox 72 × 72, Bild 75 %) */
+.player-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 14px 0 9px;   /* (72 − 54) / 2 = 9 Rand wie in der Box, + marginRight 5 */
+}
+
+/* Name in Spielerfarbe (--player-color setzt client.js) */
+.result-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--player-color, #000000);
+  font-size: 26px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-points {
+  flex-shrink: 0;
+  margin: 0 0 0 12px;
+  color: #000000;
+  font-size: 26px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;   /* Ziffern springen später beim Hochzählen nicht */
+}
+
+/* Handy: gleiche Breite wie die übrigen Karten */
+@media (max-width: 480px) {
+  .result-view { width: 88%; }
+}
+
+@keyframes resultClimb {
+  40% { scale: 1.06; }
+}
+
+@keyframes resultTrophyIn {
+  from { scale: 0; opacity: 0; }
+}
+
+@keyframes resultPopIn {
+  from { transform: scale(0.85); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-view,
+  .resultList-item.climbing,
+  .result-trophy { animation-duration: 0.01s; }
+  .resultList-item { transition-duration: 0.01s; }
+}
+
 .ion {
   flex-shrink: 0;
   font-family: 'Ionicons';

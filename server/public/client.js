@@ -82,9 +82,6 @@ const submitResponseButton = document.getElementById('submitResponseButton');
 const answerError = document.getElementById('answerError');
 const answerWaiting = document.getElementById('answerWaiting');
 const evaluationView = document.getElementById('evaluationWaiting');
-const tallyView = document.getElementById('tallyView');
-const tallyStage = document.getElementById('tallyStage');
-const tallyProgress = document.getElementById('tallyProgress');
 
 const votingView = document.getElementById('votingView');
 const votingContent = document.getElementById('votingContent');
@@ -92,8 +89,14 @@ const voteList = document.getElementById('voteList');
 const voteError = document.getElementById('voteError');
 const voteWaiting = document.getElementById('voteWaiting');
 const votingHint = document.getElementById('votingHint');
+const tallyView = document.getElementById('tallyView');
+const tallyStage = document.getElementById('tallyStage');
+const tallyProgress = document.getElementById('tallyProgress');
 
-const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView, tallyView];
+const resultView = document.getElementById('resultView');
+const resultList = document.getElementById('resultList');
+
+const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView, tallyView, resultView];
 
 // Timer-Elemente der Frage- und der Antwortansicht
 const questionTimerUi = {
@@ -113,6 +116,7 @@ function hideAllViews() {
 
 function showJoinView(errorText = '') {
   tallyRun++;
+  resultRun++;
   stopTimer();
   stopTransition();
   hideAllViews();
@@ -382,6 +386,7 @@ answerForm.addEventListener('submit', (event) => {
 // Zeigt erst die Transition und dann die Frage
 function enterGame(game, fallbackTransitionMs = DEFAULT_TRANSITION_MS) {
   tallyRun++;
+  resultRun++;
   // Der Server schickt die Restzeit inklusive Übergang
   const hasTimer = game.timeLeftMs != null;
   const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
@@ -576,6 +581,7 @@ const ION_GLYPHS = {
   'cart-outline': 0xf203,
   'chatbubble-outline': 0xf215,
   'share-social-outline': 0xf575,
+  'trophy': 0xf601,
 };
 
 function icon(name, size, className = '') {
@@ -933,7 +939,7 @@ async function showVoteResults(game) {
       await sleep(350);
     }
   }
-  if (run === tallyRun) showEvaluationWaiting();
+  if (run === tallyRun) showGameResults(game);
 }
 
 function buildTallyCard(game, round, entry){
@@ -990,19 +996,96 @@ function buildChip(player, points, variant) {
   chip.style.setProperty('--chip-color', player.color);
 
   // Leiste fährt 350 ms ein, dann 200 ms Pause wie in der App
-  setTimeout(() => countUp(value, points, 900), 550);
+  setTimeout(() => countUp(value, 0, points, 900), 550);
   return chip;
 }
 
-function countUp(node, target, duration) {
+function countUp(node, from, target, duration) {
   const start = performance.now();
   const step = (now) => {
     const t = Math.min((now - start) / duration, 1);
     const eased = 1 - (1 - t) ** 3;               // = Easing.out(Easing.cubic)
-    node.textContent = Math.round(target * eased);
+    node.textContent = Math.round((target-from) * eased + from);
     if (t < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+// ---------- Ergebnisse (Zwischenstand wie im ResultScreen) ----------
+
+const RESULT_ROW_HEIGHT = 72;     // ROW_HEIGHT im ResultScreen
+let resultRun = 0;                // zum Abbrechen, wie tallyRun
+
+// Rang pro Spielerindex (0 = Platz 1); bei Gleichstand entscheidet der Index – wie rankOf in der App
+function rankOf(points) {
+  const rank = [];
+  points
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => b.p - a.p || a.i - b.i)
+    .forEach((o, r) => { rank[o.i] = r; });
+  return rank;
+}
+
+function rowOffset(rank) {
+  return `translateY(${rank * RESULT_ROW_HEIGHT}px)`;
+}
+
+async function showGameResults(game) {
+  const run = ++resultRun;
+  hideAllViews();
+  resultView.classList.remove('hidden');
+  resultList.replaceChildren();
+  resultList.scrollTop = 0;
+
+  // Punkte vor und nach dieser Runde (votes/burns = nur diese Runde)
+  const totals = game.players.map((_, i) =>
+    game.totalVotes[i] * POINTS_RESPONSE + game.totalBurns[i] * POINTS_ANSWER);
+  const prevTotals = game.players.map((_, i) =>
+    (game.totalVotes[i] - game.votes[i]) * POINTS_RESPONSE +
+    (game.totalBurns[i] - game.burns[i]) * POINTS_ANSWER);
+  const prevRank = rankOf(prevTotals);
+  const newRank = rankOf(totals);
+
+  // Zeilen in Spieler-Reihenfolge; die Platzierung macht nur translateY (wie positions in der App)
+  const rows = el('div', 'result-rows');
+  rows.style.height = game.players.length * RESULT_ROW_HEIGHT + 'px';
+
+  const entries = game.players.map((player, i) => {
+    const name = el('p', 'result-name', player.name);
+    name.style.setProperty('--player-color', player.color);
+    const points = el('p', 'player-points', String(prevTotals[i]));
+    const avatarBox = el('div', 'result-avatar-box', [avatar(playerImage(player.color), 'player-icon')]);
+
+    const row = el('div', 'resultList-item', [
+      el('div', 'listItem-content', [avatarBox, name, points]),
+    ]);
+    row.style.transform = rowOffset(prevRank[i]);   // startet auf dem alten Platz
+    rows.appendChild(row);
+    return { row, points, avatarBox, i };
+  });
+  resultList.appendChild(rows);
+
+  // 1. kurz warten, 2. alle Punkte gleichzeitig hochzählen (COUNT_DELAY / COUNT_DURATION)
+  await sleep(600);
+  if (run !== resultRun) return;
+  entries.forEach(({ points, i }) => countUp(points, prevTotals[i], totals[i], 1500));
+  await sleep(1500 + 400);
+  if (run !== resultRun) return;
+
+  // 3. auf den neuen Platz rutschen; Aufsteiger liegen oben und poppen kurz auf
+  entries.forEach(({ row, i }) => {
+    const climbs = newRank[i] < prevRank[i];
+    row.classList.toggle('climbing', climbs);
+    row.style.transform = rowOffset(newRank[i]);
+  });
+  await sleep(700);
+  if (run !== resultRun) return;
+
+  // 4. Pokal für Platz 1
+  const winner = entries.find(({ i }) => newRank[i] === 0);
+  winner?.avatarBox.appendChild(icon('trophy', 28, 'result-trophy'));
+
+  //TODO
 }
 
 responseForm.addEventListener('submit', (event) => {
@@ -1033,9 +1116,11 @@ socket.on('connect', () => {
     }
     renderRoom(response.room);
     const phase = response.room.phase;
-    if (response.game && (phase === 'voting')) {
-      showVotingView(response.game)
-    } else if (response.game && (phase === 'evaluation' || phase === 'result')) {
+    if(response.game && (phase === 'result')) {
+      showGameResults(response.game);
+    } else if(response.game && (phase === 'voting')) {
+      showVotingView(response.game);
+    } else if (response.game && (phase === 'evaluation')) {
       showEvaluationWaiting();
     } else if (response.game && (phase === 'answer')) {
       enterAnswerPhase(response.game, 0);
