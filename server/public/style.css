@@ -1080,6 +1080,111 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   .result-view { width: 88%; }
 }
 
+/* ---------- Podium (letzte Runde) – wie im ResultScreen ---------- */
+.confettiOverlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+#podiumContent {
+  padding-top: 10px;
+}
+
+/* Bezugsrahmen fürs Bild und die drei Plätze (podiumBox) */
+.podium-box {
+  position: relative;
+  height: 335px;
+}
+
+/* Podestbild unten in der Box; die Plätze stehen darüber auf den Stufen */
+.podium-image {
+  position: absolute;
+  bottom: 0;
+  left: 5%;
+  width: 90%;
+  height: auto;
+}
+
+/* Ein Platz: Bild, Name, Punkte untereinander (podiumPlayer) */
+.podium-player {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 110px;
+}
+
+/* Platz 1 mittig und am höchsten, 2 links, 3 rechts (firstPlace / secondPlace / thirdPlace) */
+.podium-first  { top: 10px; left: 50%; margin-left: -55px; }
+.podium-second { top: 70px; left: 7%; }
+.podium-third  { top: 100px; right: 7%; }
+
+/* Teile aus buildPlayerParts auf dem Podium anders groß als in der Zeile */
+.podium-player .player-icon {
+  width: 65px;
+  height: 65px;
+  margin: 0;
+}
+
+.podium-player .result-name {
+  flex: none;
+  max-width: 110px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.podium-player .player-points {
+  margin: 0;
+  font-size: 22px;
+}
+
+/* Plätze ab 4 (remainingPlayers); ab 3 Zeilen scrollbar wie VISIBLE_REMAINING_ROWS = 2 */
+.result-lower-content {
+  padding-bottom: 10px;
+}
+
+.podium-rest {
+  max-height: calc(2 * 60px);
+  margin-top: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.podium-rest-row {
+  display: flex;
+  align-items: center;
+  height: 60px;   /* REMAINING_ROW_HEIGHT */
+}
+
+/* Feste Breite, damit die Bilder unabhängig von der Ziffer untereinander stehen */
+.podium-placement {
+  flex-shrink: 0;
+  width: 26px;
+  margin: 0 0 0 20px;
+  color: #000000;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+/* avatarBoxResult 60 × 60, Bild 70 % */
+.podium-rest-row .player-icon {
+  width: 42px;
+  height: 42px;
+  margin: 0 11px 0 9px;
+}
+
+.podium-rest-row .result-name {
+  font-size: 20px;
+}
+
+.podium-rest-row .player-points {
+  margin: 0 20px 0 5px;
+  font-size: 26px;
+}
+
 @keyframes resultClimb {
   40% { scale: 1.06; }
 }

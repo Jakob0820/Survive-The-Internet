@@ -35,6 +35,8 @@ let transitionTimeout = null;
 let voteSubmitted = false;
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 24;
 
+let confettiAnim = null;
+
 const socket = io();
 
 // Raumcode + playerId pro Tab merken, damit man nach dem Neuladen wieder im Spiel ist
@@ -95,6 +97,10 @@ const tallyProgress = document.getElementById('tallyProgress');
 
 const resultView = document.getElementById('resultView');
 const resultList = document.getElementById('resultList');
+const resultContent = document.getElementById('resultContent');
+const resultHead = document.getElementById('resultHead');
+const podiumContent = document.getElementById('podiumContent');
+const confettiContainer = document.getElementById('confetti');
 
 const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView, tallyView, resultView];
 
@@ -117,6 +123,7 @@ function hideAllViews() {
 function showJoinView(errorText = '') {
   tallyRun++;
   resultRun++;
+  stopConfetti();
   stopTimer();
   stopTransition();
   hideAllViews();
@@ -387,6 +394,7 @@ answerForm.addEventListener('submit', (event) => {
 function enterGame(game, fallbackTransitionMs = DEFAULT_TRANSITION_MS) {
   tallyRun++;
   resultRun++;
+  stopConfetti();
   // Der Server schickt die Restzeit inklusive Übergang
   const hasTimer = game.timeLeftMs != null;
   const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
@@ -1032,6 +1040,7 @@ function rowOffset(rank) {
 
 async function showGameResults(game) {
   const run = ++resultRun;
+  const isLastRound = game.roundIndex >= game.rounds.length - 1;
   hideAllViews();
   resultView.classList.remove('hidden');
   resultList.replaceChildren();
@@ -1046,15 +1055,25 @@ async function showGameResults(game) {
   const prevRank = rankOf(prevTotals);
   const newRank = rankOf(totals);
 
+  if (isLastRound){
+    const ranking = [];
+    newRank.forEach((rank, i) => {
+      ranking[rank] = { player: game.players[i], points: totals[i] };
+    });
+    showPodium(ranking);
+    return;
+  }
+
+  resultContent.classList.remove('hidden');
+  resultHead.classList.remove('hidden');
+  podiumContent.classList.add('hidden');
+
   // Zeilen in Spieler-Reihenfolge; die Platzierung macht nur translateY (wie positions in der App)
   const rows = el('div', 'result-rows');
   rows.style.height = game.players.length * RESULT_ROW_HEIGHT + 'px';
 
   const entries = game.players.map((player, i) => {
-    const name = el('p', 'result-name', player.name);
-    name.style.setProperty('--player-color', player.color);
-    const points = el('p', 'player-points', String(prevTotals[i]));
-    const avatarBox = el('div', 'result-avatar-box', [avatar(playerImage(player.color), 'player-icon')]);
+    const { name, avatarBox, points } = buildPlayerParts(player, prevTotals[i]);
 
     const row = el('div', 'resultList-item', [
       el('div', 'listItem-content', [avatarBox, name, points]),
@@ -1085,7 +1104,70 @@ async function showGameResults(game) {
   const winner = entries.find(({ i }) => newRank[i] === 0);
   winner?.avatarBox.appendChild(icon('trophy', 28, 'result-trophy'));
 
-  //TODO
+}
+
+function showPodium(ranking){
+  
+  podiumContent.replaceChildren();
+  podiumContent.classList.remove('hidden');
+  resultContent.classList.add('hidden');
+  resultHead.classList.add('hidden');
+  const top3 = ranking.slice(0, 3);
+  const rest = ranking.slice(3);
+
+  const podiumBox = el('div', 'podium-box');
+  const img = el('img', 'podium-image');
+  img.src = 'result/podium.png';
+  img.alt = '';
+  podiumBox.appendChild(img);
+  const PODIUM_CLASSES = ['podium-first', 'podium-second', 'podium-third'];
+
+  top3.forEach((entry, place) => {
+    const { name, avatarBox, points } = buildPlayerParts( entry.player, entry.points );
+    const podiumPlayer = el('div', 'podium-player ' + PODIUM_CLASSES[place], [avatarBox, name, points]);
+    podiumBox.appendChild(podiumPlayer);
+  });
+
+  const list = el('div', 'podium-rest');
+  const resultLowerContent = el('div', 'result-lower-content');
+
+  rest.forEach((entry, k) => {
+    const { name, avatarBox, points } = buildPlayerParts(entry.player, entry.points );
+    list.appendChild(el('div', 'podium-rest-row', [ el('p', 'podium-placement', (k + 4) + '.'), avatarBox, name, points ]));
+  });
+
+  resultLowerContent.appendChild(list);
+  podiumContent.appendChild(podiumBox);
+  podiumContent.appendChild(resultLowerContent);
+  playConfetti();
+}
+
+function buildPlayerParts(player, points){
+  const name = el('p', 'result-name', player.name);
+  name.style.setProperty('--player-color', player.color);
+  const pointsEl = el('p', 'player-points', String(points));
+  const avatarBox = el('div', 'result-avatar-box', [avatar(playerImage(player.color), 'player-icon')]);
+
+  return { name, avatarBox, points: pointsEl };
+}
+
+function playConfetti(){
+  stopConfetti();
+  confettiAnim = lottie.loadAnimation({
+    container: confettiContainer,
+    renderer: 'svg',
+    loop: false,
+    autoplay: true,
+    path: 'result/celebrate.json',
+    rendererSettings: { preserveAspectRatio: 'xMidYMid slice' }
+  });
+}
+
+function stopConfetti() {
+  if (confettiAnim) {
+    confettiAnim.destroy();
+    confettiAnim = null;
+  }
 }
 
 responseForm.addEventListener('submit', (event) => {

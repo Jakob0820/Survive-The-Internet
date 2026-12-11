@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="confettiOverlay" id="confetti"></div>
   <div class="header">
     <h1 class="title">SURVIVE THE<br>INTERNET</h1>
     <p class="subtitle">GOONER EDITION</p>
@@ -166,12 +167,13 @@
 
   <!-- 10. Ergebnisse-->
   <div id="resultView" class="result-view hidden">
-    <div class="card result-head">
+    <div id="resultHead" class="card result-head">
       <h2 class="game-title">Aktuelle Punkte</h2>
     </div>
     <div id="resultContent">
       <div id="resultList" class="result-list"></div>
     </div>
+    <div id="podiumContent" class="hidden"></div>
   </div>
 
   <!-- Bestätigung beim Verlassen -->
@@ -198,6 +200,7 @@
   <!-- Diese Datei liefert Socket.IO automatisch aus -->
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tinycolor/1.6.0/tinycolor.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
   <script src="client.js"></script>
 </body>
 </html>
