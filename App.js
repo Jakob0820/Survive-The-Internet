@@ -23,7 +23,7 @@ import { DEFAULT_LANGUAGE, LanguageContext, translate } from './src/constants/tr
 import GameTransitionScreen from './src/screens/GameTransitionScreen';
 import AnswerScreen from './src/screens/AnswerScreen';
 import EvaluationScreen from './src/screens/EvaluationScreen';
-import { createFakeStats } from './src/constants/stats';
+import { createFakeStats, POINTS_PER_VOTE, POINTS_PER_BURN } from './src/constants/stats';
 import ResultScreen from './src/screens/ResultScreen';
 import EvaluationWaitingScreen from './src/screens/EvaluationWaitingScreen';
 import { setSoundsMuted, setSoundVolume, setHapticsEnabled } from './src/constants/sounds';
@@ -281,8 +281,10 @@ export default function App() {
 
       setGameRounds(data.rounds);
       setCurrentRoundIndex(0);
+      resetRoundState();
       setVoteCount(Array(gamePlayers.length).fill(0));
       setBurnCount(Array(gamePlayers.length).fill(0));
+      setPreviousPoints([]);
 
       setSelectedFacebookOption(null);
       setFacebookImages([]);
@@ -308,6 +310,10 @@ export default function App() {
       setShuffledFacebookImages([]);
       setFacebookQuestions(data.facebookQuestions);
       setCurrentQuestions(data.questions);
+
+      setPreviousPoints(
+        data.totalVotes.map((v, i) => v * POINTS_PER_VOTE + (data.totalBurns[i] ?? 0) * POINTS_PER_BURN)
+      );
 
       setOnlineAnswerSubmitted(false);
       setDuration(data.duration);
@@ -408,6 +414,14 @@ export default function App() {
       setCurrentScreen('evaluation');           // direkt, ohne Transition
     };
 
+    const handleReturnToLobby =  (data) => {
+      resetRoundState();
+      setVoteCount([]);
+      setBurnCount([]);
+      setPreviousPoints([]);
+      setCurrentScreen('roomSettings');
+    };
+
     //Hier werden die Antworten von Server gehandled
     socket.on('gameStarted', handleGameStarted);
     socket.on('allAnswersSubmitted', handleAllAnswersSubmitted);
@@ -415,6 +429,7 @@ export default function App() {
     socket.on('allResponsesSubmitted', handleAllResponsesSubmitted);
     socket.on('nextRoundStarted', handleNextRoundStarted);
     socket.on('votingPhaseStarted', handleVotingPhaseStarted);
+    socket.on('returnedToLobby', handleReturnToLobby);
     return () => {
       socket.off('gameStarted', handleGameStarted);
       socket.off('allAnswersSubmitted', handleAllAnswersSubmitted);
@@ -422,6 +437,7 @@ export default function App() {
       socket.off('allResponsesSubmitted', handleAllResponsesSubmitted);
       socket.off('nextRoundStarted', handleNextRoundStarted);
       socket.off('votingPhaseStarted', handleVotingPhaseStarted);
+      socket.off('returnedToLobby', handleReturnToLobby);
     }
   }, []);
     
@@ -525,7 +541,10 @@ export default function App() {
       if (nextIndex >= gameRounds.length) {
         //Online
         if (isOnline){
-          // TODO: Online-Spielende (z. B. ResultScreen oder zurück in die Lobby)
+          const response = await request('returnToLobby');
+          if(!response.ok){
+            showRequestError(response);
+          }
           return;
         }
         //Offline
@@ -536,10 +555,6 @@ export default function App() {
       return;
     }
 
-    setPreviousPoints(
-      players.map((_, i) => (voteCount[i] ?? 0) * 80 + (burnCount[i] ?? 0) * 30)
-    );
-
     if(isOnline){
       const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], players.length);
       const response = await request('nextRound', {questions, facebookQuestions});
@@ -549,6 +564,10 @@ export default function App() {
       }
       return;
     }
+
+    setPreviousPoints(
+      players.map((_, i) => (voteCount[i] ?? 0) * POINTS_PER_VOTE + (burnCount[i] ?? 0) * POINTS_PER_BURN)
+    );
 
     resetRoundState();
     setCurrentRoundIndex(nextIndex);
@@ -770,7 +789,7 @@ export default function App() {
 
       {currentScreen === 'evaluation' && (
         <EvaluationScreen
-          onShowResult={() => setCurrentScreen(isOnlineGuest ? 'evaluationWaiting' : 'result')}
+          onShowResult={() => setCurrentScreen('result')}
           players = {players}
           playerCount = {playerCount}
           currentPlayerIndex = {currentPlayerIndex}
@@ -799,7 +818,7 @@ export default function App() {
           isLastRound={isLastRound}
           onBack={leaveOnlineGame}
           previousPoints={previousPoints}
-
+          isOnlineGuest={isOnlineGuest}
         />
       )}
 

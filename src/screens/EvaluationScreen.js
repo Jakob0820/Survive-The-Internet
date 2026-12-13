@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import tinycolor from 'tinycolor2';
 import {COLOR_IMAGES } from '../constants/colors';
+import { POINTS_PER_VOTE, POINTS_PER_BURN } from '../constants/stats';
 import { Ionicons } from '@expo/vector-icons';
 import LottieView from 'lottie-react-native';
 import thumbsUp from '../../assets/Thumbs up.json';
@@ -285,8 +286,6 @@ const handleVote = async () => {
     playVoteSound();
 };
 
-const POINTS_RESPONSE = 80;
-const POINTS_ANSWER = 30;  
 
 const [cardVotes, setCardVotes] = useState(() => Array(playerCount).fill(0));
 const [tallyActive, setTallyActive] = useState(false);
@@ -1610,12 +1609,12 @@ if (showResult) {
                                 {[
                                     {
                                         player: tallyResponseAuthor,
-                                        points: tallyVotes * POINTS_RESPONSE,
+                                        points: tallyVotes * POINTS_PER_VOTE,
                                         primary: true,
                                     },
                                     {
                                         player: tallyAnswerAuthor,
-                                        points: tallyVotes * POINTS_ANSWER,
+                                        points: tallyVotes * POINTS_PER_BURN,
                                         primary: false,
                                     },
                                 ].map(({ player, points, primary }, k) => (

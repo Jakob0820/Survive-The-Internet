@@ -422,12 +422,16 @@ io.on('connection', (socket) => {
       callback({ ok: false, error: 'Du bist nicht der Host'});
       return;
     }
-    if(room.players.length < MIN_PLAYERS){
-      callback({ ok: false, error: 'Zu wenige Spieler'});
-      return;
-    }
+
     if(room.phase !== 'lobby'){
       callback({ ok: false, error: 'Spiel wurde bereits gestartet'});
+      return;
+    }
+
+    room.players = room.players.filter((p) => !p.left);
+
+    if(room.players.length < MIN_PLAYERS){
+      callback({ ok: false, error: 'Zu wenige Spieler'});
       return;
     }
     // Für jeden Spieler muss genau eine Frage dabei sein
@@ -654,7 +658,6 @@ io.on('connection', (socket) => {
     const nextIndex = room.game.roundIndex + 1;
     if (nextIndex >= room.game.rounds.length){
       callback({ ok: false, error: 'Es gibt keine weitere Runde' });
-      //TODO: später kann man hier das nächste Spiel starten
       return;
     }
 
@@ -688,6 +691,39 @@ io.on('connection', (socket) => {
     io.to(room.code).emit('nextRoundStarted', gameStateFor(room));
 
   });
+
+  socket.on('returnToLobby', (data = {}, callback = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if(!room){
+      callback({ ok: false, error: 'Der Raum existiert nicht mehr'});
+      return;
+    }
+    if(room.phase !== 'result'){
+      callback({ok: false, error: 'Du kannst gerade nicht zurück zur Lobby'})
+      return;
+    }
+    if (room.game.roundIndex < room.game.rounds.length - 1){
+      callback({ok: false, error: 'Das Spiel läuft noch'})
+      return;
+    }
+    if(room.hostId !== socket.id){
+      callback({ ok: false, error: 'Du bist nicht der Host'});
+      return;
+    }
+
+    room.players = room.players.filter(p => !p.left);
+    room.phase = 'lobby';
+    room.game = null;
+    clearTimeout(room.timer)
+
+    callback({ok: true});
+    emitRoomUpdate(room);
+    console.log(`Raum ${room.code}: Zurück zur Lobby`);
+    io.to(room.code).emit('returnedToLobby');
+  })
+
+
 
 });
 

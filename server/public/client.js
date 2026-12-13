@@ -901,8 +901,9 @@ function showVoteWaiting(){
   window.scrollTo(0, 0);
 }
 
-const POINTS_RESPONSE = 80;
-const POINTS_ANSWER = 30;
+// Gleiche Werte wie POINTS_PER_VOTE/POINTS_PER_BURN in src/constants/stats.js (der Browser kann die App-Datei nicht importieren)
+const POINTS_PER_VOTE = 80;
+const POINTS_PER_BURN = 30;
 let tallyRun = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -990,8 +991,8 @@ function buildPoints(game, entry, votes) {
 
   return el('div', 'tally-points', [
     el('p', 'tally-label', 'Punkte'),
-    buildChip(responseAuthor, votes * POINTS_RESPONSE, 'primary'),
-    buildChip(answerAuthor, votes * POINTS_ANSWER, 'secondary'),
+    buildChip(responseAuthor, votes * POINTS_PER_VOTE, 'primary'),
+    buildChip(answerAuthor, votes * POINTS_PER_BURN, 'secondary'),
   ]);
 }
 
@@ -1048,10 +1049,10 @@ async function showGameResults(game) {
 
   // Punkte vor und nach dieser Runde (votes/burns = nur diese Runde)
   const totals = game.players.map((_, i) =>
-    game.totalVotes[i] * POINTS_RESPONSE + game.totalBurns[i] * POINTS_ANSWER);
+    game.totalVotes[i] * POINTS_PER_VOTE + game.totalBurns[i] * POINTS_PER_BURN);
   const prevTotals = game.players.map((_, i) =>
-    (game.totalVotes[i] - game.votes[i]) * POINTS_RESPONSE +
-    (game.totalBurns[i] - game.burns[i]) * POINTS_ANSWER);
+    (game.totalVotes[i] - game.votes[i]) * POINTS_PER_VOTE +
+    (game.totalBurns[i] - game.burns[i]) * POINTS_PER_BURN);
   const prevRank = rankOf(prevTotals);
   const newRank = rankOf(totals);
 
@@ -1243,6 +1244,15 @@ socket.on('roomClosed', () => {
   leaveConfirm.classList.add('hidden');
   closeColorPicker();
   showJoinView('Der Host hat den Raum geschlossen');
+});
+
+socket.on('returnedToLobby', () => {
+  tallyRun++;
+  resultRun++;
+  stopConfetti();
+  stopTimer();
+  stopTransition();
+  showRoomView();
 });
 
 socket.on('disconnect', () => {

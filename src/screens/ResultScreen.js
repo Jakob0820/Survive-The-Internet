@@ -6,6 +6,7 @@ import confettiAnimation from '../../assets/celebrate.json'
 import { playCountingSound, stopSound, playPopSound, playClickSound, playWinnerSound } from '../constants/sounds';
 import { playMusic } from '../constants/music';
 import { useLanguage } from '../constants/translations';
+import { POINTS_PER_VOTE, POINTS_PER_BURN } from '../constants/stats';
 import {
     StyleSheet,
     Text,
@@ -18,9 +19,6 @@ import {
     Animated,
     Easing,
 } from 'react-native';
-
-const POINTS_PER_VOTE = 80;
-const POINTS_PER_BURN = 30;
 
 const ROW_HEIGHT = 72;
 const REMAINING_ROW_HEIGHT = 60;
@@ -122,6 +120,7 @@ export default function ResultScreen({
     onBack,
     isLastRound,
     previousPoints,
+    isOnlineGuest,
 }) {
     const { t } = useLanguage();
     const isScrollable = players.length >= SCROLL_MIN_PLAYERS;
@@ -320,7 +319,8 @@ export default function ResultScreen({
                                 ))}
                             </View>
                         </ScrollView>
-                        <View style={styles.btnBox}>
+                        {!isOnlineGuest && (
+                            <View style={styles.btnBox}>
                             <TouchableOpacity
                                 style={[styles.btn, styles.btnPrimary, { marginTop: 5}]}
                                 activeOpacity={0.8}
@@ -330,10 +330,24 @@ export default function ResultScreen({
                                 }}
                             >
                                 <Text style={styles.btnPrimaryText}>
-                                    {isLastRound == true ? t('result.playAgain') : t('result.nextRound') }
+                                    {t('result.nextRound')}
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.btn, styles.btnPrimary, { marginTop: 10 }]}
+                                activeOpacity={0.8}
+                                    onPress={() => {
+                                        confettiRef.current?.reset();
+                                        onBack();
+                                        playClickSound();
+                                    }}
+                            >
+                                <Text style={styles.btnPrimaryText}>
+                                    {t('common.mainMenu')}
                                 </Text>
                             </TouchableOpacity>
                         </View>
+                        )}
                     </Animated.View>
                 </View>
             )}
@@ -473,22 +487,22 @@ export default function ResultScreen({
                                     ))}
                                 </ScrollView>
                             )}
-
                             <View style={styles.btnBox}>
-                                <TouchableOpacity
-                                    style={[styles.btn, styles.btnPrimary, { marginTop: 5 }]}
-                                    activeOpacity={0.8}
-                                    onPress={() => {
-                                        confettiRef.current?.reset();
-                                        onNext();
-                                        playClickSound();
-                                    }}
-                                >
-                                    <Text style={styles.btnPrimaryText}>
-                                        {t('result.playAgain')}
-                                    </Text>
-                                </TouchableOpacity>
-
+                                {!isOnlineGuest  && (
+                                    <TouchableOpacity
+                                        style={[styles.btn, styles.btnPrimary, { marginTop: 5 }]}
+                                        activeOpacity={0.8}
+                                        onPress={() => {
+                                            confettiRef.current?.reset();
+                                            onNext();
+                                            playClickSound();
+                                        }}
+                                    >
+                                        <Text style={styles.btnPrimaryText}>
+                                            {t('result.playAgain')}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={[styles.btn, styles.btnPrimary, { marginTop: 10 }]}
                                     activeOpacity={0.8}
