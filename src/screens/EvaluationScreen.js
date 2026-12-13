@@ -4,6 +4,7 @@ import {COLOR_IMAGES } from '../constants/colors';
 import { POINTS_PER_VOTE, POINTS_PER_BURN } from '../constants/stats';
 import { Ionicons } from '@expo/vector-icons';
 import LottieView from 'lottie-react-native';
+import Svg, { Circle } from 'react-native-svg';
 import thumbsUp from '../../assets/Thumbs up.json';
 import { playStampSound, playTypingSound, playVoteSound,stopSound, playPopSound, playCountingSound } from '../constants/sounds';
 import { playMusic, stopMusic, playFadeOut } from '../constants/music';
@@ -22,6 +23,13 @@ PanResponder,
 Pressable,
 Alert,
 } from 'react-native';
+
+// Voting-Timer (gleiche Maße wie der Timer im AnswerScreen)
+const VOTE_TIMER_SIZE = 52;
+const VOTE_TIMER_STROKE = 4;
+const VOTE_TIMER_RADIUS = (VOTE_TIMER_SIZE - VOTE_TIMER_STROKE) / 2;
+const VOTE_TIMER_CIRCUMFERENCE = 2 * Math.PI * VOTE_TIMER_RADIUS;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 import { socket, request } from '../constants/socket';
 
 const splitWords = str => str.split(/\s+/).filter(Boolean);
@@ -189,6 +197,7 @@ onVote,
 isOnline,
 ownPlayerIndex,
 startInVoting,
+votingTimer,          // Online: { endsAt, duration } vom Server, sonst null
 
 }) {
 const { language, t } = useLanguage();
@@ -209,6 +218,53 @@ const votesCast = playerCount - votesLeft;
 const voter = isOnline ? players[ownPlayerIndex] : players[Math.min(votesCast, playerCount - 1)];
 const [hasVoted, setHasVoted] = useState(false);
 const voteLockRef = useRef(false);
+
+// ---------- Voting-Timer (nur online) ----------
+const showVoteTimer = isOnline && allRevealed && votingTimer != null && !hasVoted && !votingDone;
+const [voteSecondsLeft, setVoteSecondsLeft] = useState(votingTimer?.duration ?? 0);
+const [voteTimeUp, setVoteTimeUp] = useState(false);
+const voteTimeUpRef = useRef(false);
+voteTimeUpRef.current = voteTimeUp;
+const voteRingAnim = useRef(new Animated.Value(0)).current;
+
+useEffect(() => {
+    if (!showVoteTimer) return;
+
+    const totalMs = votingTimer.duration * 1000;
+    const end = votingTimer.endsAt;
+    const leftAtStart = Math.max(0, Math.min(totalMs, end - Date.now()));
+
+    // Ring: eine Animation über die restliche Zeit (wie im AnswerScreen)
+    voteRingAnim.setValue(1 - leftAtStart / totalMs);
+    const anim = Animated.timing(voteRingAnim, {
+        toValue: 1,
+        duration: leftAtStart,
+        easing: Easing.linear,
+        useNativeDriver: false,
+    });
+    anim.start();
+
+    const tick = () => {
+        const leftMs = Math.max(0, Math.min(totalMs, end - Date.now()));
+        setVoteSecondsLeft(Math.ceil(leftMs / 1000));
+        if (leftMs <= 0) {
+            clearInterval(interval);
+            setVoteTimeUp(true);   // keine Stimme mehr; der Server beendet die Phase selbst
+        }
+    };
+    const interval = setInterval(tick, 250);
+    tick();
+
+    return () => {
+        clearInterval(interval);
+        anim.stop();
+    };
+}, [showVoteTimer, votingTimer]);
+
+const voteRingOffset = voteRingAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, VOTE_TIMER_CIRCUMFERENCE],
+});
 
 const stampScale = useRef(new Animated.Value(0.3)).current;
 const stampOpacity = useRef(new Animated.Value(0)).current;
@@ -258,13 +314,14 @@ const handleVote = async () => {
     }
 
     if (isOnline){
-        if (hasVoted || voteLockRef.current) return;
+        if (hasVoted || voteTimeUp || voteLockRef.current) return;
         voteLockRef.current = true; 
 
         const entry = evaluationOrder[displayIndex];
         const response = await request('submitVote', { voteIndex: entry });
         if (!response.ok) {
             voteLockRef.current = false;   
+            if (voteTimeUpRef.current) return;   // Zeit war gerade um: Server hat abgelehnt, kein Fehler anzeigen
             Alert.alert(
                 t('room.error'),
                 response.unreachable ? t('room.serverUnreachable') : (response.error ?? t('room.unknownError'))
@@ -1657,6 +1714,8 @@ if (showResult) {
                                         ? t('evaluation.allVotesCast')
                                         : isOnline && hasVoted
                                             ? t('game.waitForPlayers')
+                                            : isOnline && voteTimeUp
+                                                ? t('evaluation.timeUp')
                                             : isOwnCard
                                                 ? t('evaluation.ownCard')
                                                 : t('evaluation.yourTurn')}
@@ -1682,6 +1741,35 @@ if (showResult) {
                                     ))}
                                 </View>
                             </View>
+
+                            {showVoteTimer && (
+                                <View style={styles.voteTimer}>
+                                    <Svg width={VOTE_TIMER_SIZE} height={VOTE_TIMER_SIZE}>
+                                        <Circle
+                                            cx={VOTE_TIMER_SIZE / 2}
+                                            cy={VOTE_TIMER_SIZE / 2}
+                                            r={VOTE_TIMER_RADIUS}
+                                            stroke="rgba(0,0,0,0.1)"
+                                            strokeWidth={VOTE_TIMER_STROKE}
+                                            fill="none"
+                                        />
+                                        <AnimatedCircle
+                                            cx={VOTE_TIMER_SIZE / 2}
+                                            cy={VOTE_TIMER_SIZE / 2}
+                                            r={VOTE_TIMER_RADIUS}
+                                            stroke={voter?.color}
+                                            strokeWidth={VOTE_TIMER_STROKE}
+                                            fill="none"
+                                            strokeLinecap="round"
+                                            strokeDasharray={VOTE_TIMER_CIRCUMFERENCE}
+                                            strokeDashoffset={voteRingOffset}
+                                            rotation="-90"
+                                            origin={`${VOTE_TIMER_SIZE / 2}, ${VOTE_TIMER_SIZE / 2}`}
+                                        />
+                                    </Svg>
+                                    <Text style={styles.voteTimerText}>{voteSecondsLeft}</Text>
+                                </View>
+                            )}
                         </View>
                         )}
                     </Animated.View>
@@ -1901,6 +1989,19 @@ voteStamp: {
 voteStampLottie: {
     width: 180,
     height: 180,
+},
+
+voteTimer: {
+    marginLeft: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+},
+
+voteTimerText: {
+    position: 'absolute',
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1c1c1e',
 },
 
 fireRow: {

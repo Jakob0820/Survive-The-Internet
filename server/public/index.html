@@ -141,7 +141,16 @@
   <!-- Kopfkarte oben, darunter die Beiträge wie im EvaluationScreen; gescrollt wird mit der ganzen Seite -->
   <div id="votingView" class="voting-view hidden">
     <div class="card voting-head">
-      <h2 class="game-title" id="votingTitle">Abstimmen</h2>
+      <div class="voting-head-top">
+        <h2 class="game-title" id="votingTitle">Abstimmen</h2>
+        <div id="votingTimer" class="timer">
+          <svg width="52" height="52" viewBox="0 0 52 52">
+            <circle cx="26" cy="26" r="24" fill="none" stroke="rgba(0,0,0,0.1)" stroke-width="4"></circle>
+            <circle id="votingTimerRing" cx="26" cy="26" r="24" fill="none" stroke-width="4" stroke-linecap="round"></circle>
+          </svg>
+          <span id="votingTimerText" class="timer-text"></span>
+        </div>
+      </div>
       <p id="votingHint" class="answer-prompt">Klicke auf die Karte, die am lächerlichsten aussieht!</p>
       <p id="voteError" class="error"></p>
 

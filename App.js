@@ -67,6 +67,7 @@ export default function App() {
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
   const [duration, setDuration] = useState(90);
   const [timerEndsAt, setTimerEndsAt] = useState(null); //Online: Wann läuft der Server timer ab
+  const [votingTimer, setVotingTimer] = useState(null);  //Online: { endsAt, duration } des Voting-Timers
   const [playerCount, setPlayerCount] = useState(3);
   const [isEvaluating, setIsEvaluating] = useState(false);
 
@@ -404,6 +405,11 @@ export default function App() {
     };
 
     const handleVotingPhaseStarted = (data) => {
+      // Voting-Timer für alle, auch für den Host
+      setVotingTimer(data.timeLeftMs != null && data.votingDuration > 0
+        ? { endsAt: Date.now() + data.timeLeftMs, duration: data.votingDuration }
+        : null);
+
       const { players } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
       if (isHost) return;                       // Host ist schon im EvaluationScreen
@@ -452,6 +458,7 @@ export default function App() {
     setEvaluationOrder([]);
     setEvaluationData([]);
     setIsEvaluating(false);
+    setVotingTimer(null);
   }
 
   // Zurück ins Hauptmenü: alles vom letzten Spiel verwerfen
@@ -806,6 +813,7 @@ export default function App() {
           isOnline={isOnline}
           ownPlayerIndex={roomPlayers.findIndex((p) => p.id === socket.id)}
           startInVoting={isOnlineGuest}
+          votingTimer={isOnline ? votingTimer : null}
         />
       )}
 

@@ -16,6 +16,7 @@ const RECONNECT_GRACE_MS = 30000;
 const TRANSITION_MS = 3000;     // Puffer für den Rundenübergang in der App
 const ANSWER_INTRO_MS = 3000;   // "Geschafft!"-Einblendung vor der Antwortphase (wie im AnswerScreen)
 const GRACE_MS = 2000;          // Puffer für Antworten, die genau bei 0 unterwegs sind   // so lange bleibt ein getrennter Spieler im Raum (z. B. Seite neu geladen)
+const VOTING_SECONDS = 30;
 
 // Timer für getrennte Spieler: playerId → Timeout (bewusst NICHT im Raum-Objekt, weil Timeouts nicht verschickt werden können)
 const disconnectTimers = new Map();
@@ -164,13 +165,13 @@ function recordVote(room, index, voteIndex) {
 }
 
 // Startet den Server-Timer einer Phase: Vorlauf (Übergang/Einblendung) + Spielzeit + Puffer
-function startPhaseTimer(room, leadInMs, onTimeout) {
+function startPhaseTimer(room, leadInMs, onTimeout, seconds = room.game.duration) {
   clearTimeout(room.timer);
   room.timer = null;
   room.game.endsAt = null;
-  if (!(room.game.duration > 0)) return;   // Timer aus: es wird gewartet, bis alle fertig sind
+  if (!(seconds > 0)) return;   // Timer aus: es wird gewartet, bis alle fertig sind
 
-  const timeLeftMs = leadInMs + room.game.duration * 1000;
+  const timeLeftMs = leadInMs + seconds * 1000;
   room.game.endsAt = Date.now() + timeLeftMs;
   room.timer = setTimeout(() => onTimeout(room), timeLeftMs + GRACE_MS);
 }
@@ -583,6 +584,7 @@ io.on('connection', (socket) => {
     const n = room.players.length;
 
     room.phase = 'voting';
+    room.game.votingDuration = VOTING_SECONDS;
     room.game.evaluationOrder = order;
     room.game.votes = Array(n).fill(0);
     room.game.burns = Array(n).fill(0);
@@ -591,6 +593,8 @@ io.on('connection', (socket) => {
 
     //Wer den Raum verlassen hat stimmt nicht ab
     room.players.forEach((p, i) => { if (p.left) room.game.voteSubmitted[i] = true; });
+
+    startPhaseTimer( room, 0, finishVotingPhase, VOTING_SECONDS );
 
     console.log(`Raum ${room.code}: Votingphase gestartet`);
     callback({ ok: true });

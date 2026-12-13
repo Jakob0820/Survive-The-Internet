@@ -729,8 +729,31 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 }
 
 .voting-view .card { width: 100%; }
-.voting-head .game-title { text-align: center; }
+.voting-head .game-title {
+  text-align: center;
+  white-space: nowrap;
+}
 .voting-head .error:empty { display: none; }
+
+/* Titel bleibt mittig, der Timer sitzt rechts daneben (aus dem Fluss genommen) */
+.voting-head-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;            /* Höhe des Timers, damit nichts überlappt */
+}
+
+.voting-head-top .game-title {
+  padding: 0 60px;             /* Platz für den Timer links und rechts, damit der Titel wirklich mittig bleibt */
+}
+
+.voting-head-top .timer {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
 
 .vote-list {
   display: flex;

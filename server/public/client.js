@@ -115,6 +115,11 @@ const answerTimerUi = {
   ring: document.getElementById('answerTimerRing'),
   text: document.getElementById('answerTimerText'),
 };
+const votingTimerUi = {
+  timer: document.getElementById('votingTimer'),
+  ring: document.getElementById('votingTimerRing'),
+  text: document.getElementById('votingTimerText'),
+}
 
 function hideAllViews() {
   ALL_VIEWS.forEach((view) => view.classList.add('hidden'));
@@ -442,8 +447,6 @@ function showAnswerSplash(info) {
 
 function showAnswerWaiting() {
   responseSubmitted = true;
-  stopTimer();
-  answerTimerUi.timer.classList.add('hidden');
   responseForm.classList.add('hidden');
   answerWaiting.classList.remove('hidden');
   document.getElementById('answerTitle').textContent = 'Abgeschickt!';
@@ -543,6 +546,7 @@ function submitResponse() {
 
 function showEvaluationWaiting(){
   stopTimer();
+  answerTimerUi.timer.classList.add('hidden');
   stopTransition();
   hideAllViews();
   evaluationView.classList.remove('hidden');
@@ -830,10 +834,14 @@ function showVotingView(game){
   votingContent.classList.remove('hidden');
   document.getElementById('votingTitle').textContent = 'Abstimmen';
   window.scrollTo(0, 0);
+  votingTimerUi.ring.setAttribute('stroke', me.color);
 
   voteList.innerHTML = '';
   voteError.textContent = '';
   voteSubmitted = false;
+
+  const hasTimer = game.timeLeftMs != null;
+  const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
 
   const round = game.rounds[game.roundIndex];
 
@@ -869,6 +877,7 @@ function showVotingView(game){
 
   // erst messen, wenn die Karten sichtbar im Layout sind
   requestAnimationFrame(fitAllVoteTexts);
+  startTimer(game.votingDuration, timerEndsAt, votingTimerUi, () => {voteSubmitted = true});
 
   if (game.voteSubmitted?.[myIndex]) {
     showVoteWaiting();
@@ -893,6 +902,7 @@ function submitVote(entryIndex) {
 function showVoteWaiting(){
   stopTimer();
   stopTransition();
+  votingTimerUi.timer.classList.add('hidden');
   votingContent.classList.add('hidden');
   votingHint.classList.add('hidden');
   voteError.textContent = '';
