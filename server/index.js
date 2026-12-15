@@ -215,6 +215,17 @@ function finishVotingPhase(room) {
   io.to(room.code).emit('allVotesSubmitted', gameStateFor(room));
 }
 
+function sendToLobby(room, reason = null) {
+  room.players = room.players.filter((p) => !p.left);
+  room.phase = 'lobby';
+  room.game = null;
+  clearTimeout(room.timer);
+  room.timer = null;
+  emitRoomUpdate(room);
+  io.to(room.code).emit('returnedToLobby', {reason});
+  console.log(`Raum ${room.code}: Zurück zur Lobby`);
+}
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));  // liefert die Test-Webseite aus
 app.get('/ping', (req, res) => {
@@ -654,16 +665,31 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if(!Array.isArray(questions) || questions.length !== room.players.length){
-      callback({ ok: false, error: 'Ungültige Spieldaten'});
-      return;
-    }
-
     const nextIndex = room.game.roundIndex + 1;
     if (nextIndex >= room.game.rounds.length){
       callback({ ok: false, error: 'Es gibt keine weitere Runde' });
       return;
     }
+
+    // Verlassene Spieler regeln: Indizes der Gebliebenen merken, aber erst nach allen Prüfungen übernehmen
+    const keep = room.players.map((p, i) => p.left ? -1 : i).filter(i => i >= 0);
+
+    if (keep.length < MIN_PLAYERS){
+      sendToLobby(room, 'tooFewPlayers');   // filtert die Gegangenen selbst
+      callback({ ok: true });
+      return;
+    }
+
+    if(!Array.isArray(questions) || questions.length !== keep.length){
+      callback({ ok: false, error: 'Ungültige Spieldaten'});
+      return;
+    }
+
+    // Alles gültig: Spieler und Punktestand mit denselben Indizes filtern
+    room.players = keep.map(i => room.players[i]);
+    room.game.totalVotes = keep.map(i => room.game.totalVotes[i]);
+    room.game.totalBurns = keep.map(i => room.game.totalBurns[i]);
+
 
     room.phase = 'question';
     room.game = {
@@ -678,16 +704,7 @@ io.on('connection', (socket) => {
       facebookOptions: Array(room.players.length).fill(null),
       submitted: Array(room.players.length).fill(false),
     };
-
-    // Wer das Spiel verlassen hat, antwortet nicht mehr
-    room.players.forEach((p, i) => {
-      if (p.left) {
-        room.game.answers[i] = '';
-        room.game.submitted[i] = true;
-      }
-    });
   
-
     startPhaseTimer(room, TRANSITION_MS, finishQuestionPhase);
 
     console.log(`Runde ${nextIndex + 1} gestartet in Raum ${room.code}`);
@@ -716,10 +733,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    room.players = room.players.filter(p => !p.left);
-    room.phase = 'lobby';
-    room.game = null;
-    clearTimeout(room.timer)
+    sendToLobby(room);
 
     callback({ok: true});
     emitRoomUpdate(room);

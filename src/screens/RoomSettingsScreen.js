@@ -30,6 +30,7 @@ export default function RoomSettingsScreen({
     setSelectedRounds,
     roundLength,
     setRoundLength,
+    lobbyMessage,
 }) {
     const { t } = useLanguage();
     const [showColorPicker, setShowColorPicker] = useState(false);
@@ -100,6 +101,9 @@ export default function RoomSettingsScreen({
                         </View>
                     ))}
                 </View>
+                {!!lobbyMessage && (
+                    <Text style={styles.errorText}>{t(lobbyMessage)}</Text>
+                )}
 
                 {isHost ? (
                 <TouchableOpacity
@@ -460,5 +464,12 @@ const styles = StyleSheet.create({
     color:'#3799d1',
     fontWeight: 900,
     letterSpacing: 3,
+  },
+  errorText: {
+    color: '#d40e0e',
+    fontWeight: '600',
+    textAlign: 'center',
+    fontSize: 14,
+    marginTop: 10,
   },
 });

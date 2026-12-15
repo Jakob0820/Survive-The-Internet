@@ -166,6 +166,9 @@ input:focus {
   font-size: 14px;
 }
 
+/* Lobby-Hinweis nimmt ohne Text keinen Platz ein */
+#roomError:empty { display: none; }
+
 /* Spielerliste – wie RoomSettingsScreen */
 .player-list {
   display: flex;

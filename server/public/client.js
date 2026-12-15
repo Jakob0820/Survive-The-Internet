@@ -59,6 +59,7 @@ const roomView = document.getElementById('roomView');
 const nameInput = document.getElementById('nameInput');
 const codeInput = document.getElementById('codeInput');
 const joinError = document.getElementById('joinError');
+const roomError = document.getElementById('roomError');   // Hinweis in der Lobby, z. B. zu wenige Spieler
 const joinButton = document.getElementById('joinButton');
 const playerList = document.getElementById('playerList');
 const leaveConfirm = document.getElementById('leaveConfirm');
@@ -129,6 +130,7 @@ function showJoinView(errorText = '') {
   tallyRun++;
   resultRun++;
   stopConfetti();
+  roomError.textContent = '';   // alter Lobby-Hinweis gehört nicht in den nächsten Raum
   stopTimer();
   stopTransition();
   hideAllViews();
@@ -400,6 +402,7 @@ function enterGame(game, fallbackTransitionMs = DEFAULT_TRANSITION_MS) {
   tallyRun++;
   resultRun++;
   stopConfetti();
+  roomError.textContent = '';
   // Der Server schickt die Restzeit inklusive Übergang
   const hasTimer = game.timeLeftMs != null;
   const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
@@ -1256,12 +1259,18 @@ socket.on('roomClosed', () => {
   showJoinView('Der Host hat den Raum geschlossen');
 });
 
-socket.on('returnedToLobby', () => {
+// Texte zu den Gründen, die der Server bei 'returnedToLobby' mitschicken kann
+const LOBBY_REASONS = {
+  tooFewPlayers: 'Nicht genug Spieler',
+};
+
+socket.on('returnedToLobby', (data) => {
   tallyRun++;
   resultRun++;
   stopConfetti();
   stopTimer();
   stopTransition();
+  roomError.textContent = LOBBY_REASONS[data?.reason] ?? '';
   showRoomView();
 });
 

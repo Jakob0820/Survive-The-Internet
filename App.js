@@ -54,6 +54,12 @@ const SCREEN_MUSIC = {
   evaluation: 'evaluationMenu',
 };
 
+// Spielerliste vom Server wie im Offline-Modus aufbauen; das Bild ergibt sich aus der Farbe
+const toGamePlayers = (serverPlayers) => serverPlayers.map((p) => ({
+  ...p,
+  image: COLOR_IMAGES[COLOR_OPTIONS.indexOf(p.color)],
+}));
+
 export default function App() {
   // Sprache
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
@@ -84,6 +90,7 @@ export default function App() {
   const [onlineAnswerSubmitted, setOnlineAnswerSubmitted] = useState(false); // Online: eigene Antwort abgeschickt
   const [onlineResponseSubmitted, setOnlineResponseSubmitted] = useState(false); // Online: eigener Kommentar abgeschickt
   const isOnlineGuest = isOnline && !roomPlayers.find((p) => p.id === socket.id)?.isHost;
+  const [lobbyMessage, setLobbyMessage] = useState('');
 
   //Logik für Antwort Setup
   const [firstAnswers, setFirstAnswers] = useState([]);
@@ -269,11 +276,7 @@ export default function App() {
     // Kommt auf allen Geräten im Raum an. Die Runden und Fragen hat der Host
     // bereits gemischt, hier wird nur übernommen (nur Setter, daher reicht [] als Abhängigkeit).
     const handleGameStarted = (data) => {
-      // Spieler wie im Offline-Modus aufbauen; das Bild ergibt sich aus der Farbe
-      const gamePlayers = data.players.map((p) => ({
-        ...p,
-        image: COLOR_IMAGES[COLOR_OPTIONS.indexOf(p.color)],
-      }));
+      const gamePlayers = toGamePlayers(data.players);
 
       setPlayers(gamePlayers);
       setPlayerCount(gamePlayers.length);
@@ -295,6 +298,7 @@ export default function App() {
 
       setFirstAnswers([]);
       setOnlineAnswerSubmitted(false);
+      setLobbyMessage('');
 
       setDuration(data.duration);
       setTimerEndsAt(data.timeLeftMs ? Date.now() + data.timeLeftMs : null);
@@ -304,7 +308,15 @@ export default function App() {
     const handleNextRoundStarted = (data) => {
       resetRoundState();
       setCurrentRoundIndex(data.roundIndex);
-      setCurrentPlayerIndex(data.players.findIndex((p) => p.id === socket.id));
+
+      // Der Server hat gegangene Spieler entfernt: Liste und Punktestand neu übernehmen,
+      // damit die Indizes wieder zum Server passen
+      const gamePlayers = toGamePlayers(data.players);
+      setPlayers(gamePlayers);
+      setPlayerCount(gamePlayers.length);
+      setCurrentPlayerIndex(gamePlayers.findIndex((p) => p.id === socket.id));
+      setVoteCount(data.totalVotes);
+      setBurnCount(data.totalBurns);
 
       setSelectedFacebookOption(null);
       setFacebookImages([]);
@@ -425,6 +437,7 @@ export default function App() {
       setVoteCount([]);
       setBurnCount([]);
       setPreviousPoints([]);
+      setLobbyMessage(data?.reason === 'tooFewPlayers' ? 'room.tooFewPlayers' : '');
       setCurrentScreen('roomSettings');
     };
 
@@ -563,7 +576,9 @@ export default function App() {
     }
 
     if(isOnline){
-      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], players.length);
+      // Gegangene Spieler bekommen keine Frage mehr (der Server entfernt sie in nextRound)
+      const remainingPlayers = roomPlayers.filter((p) => !p.left);
+      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], remainingPlayers.length);
       const response = await request('nextRound', {questions, facebookQuestions});
       if (!response.ok){
         showRequestError(response);
@@ -953,6 +968,7 @@ export default function App() {
             roomCode={roomCode}
             isHost={roomPlayers.find((p) => p.id === socket.id)?.isHost ?? false}
             {...roundSettings}
+            lobbyMessage={lobbyMessage}
           />
         )}
 

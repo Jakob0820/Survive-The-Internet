@@ -71,6 +71,7 @@ const TRANSLATIONS = {
         'room.leaveMessage': 'Möchtest du den Raum wirklich verlassen?',
         'room.code': 'Raumcode: ',
         'room.codeEntry': 'A B C D',
+        'room.tooFewPlayers': 'Nicht genug Spieler',
 
         'game.turn': '{name} ist dran!',
         'game.turnOnline': 'Du bist dran!',
@@ -183,6 +184,7 @@ const TRANSLATIONS = {
         'room.leaveMessage': 'Do you really want to leave the room?',
         'room.code': 'Roomcode: ',
         'room.codeEntry': 'A B C D',
+        'room.tooFewPlayers': 'Not enough players',
 
         'game.turn': "{name}'s turn!",
         'game.turnOnline': 'Your turn!',
