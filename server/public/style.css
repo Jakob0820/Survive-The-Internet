@@ -1707,3 +1707,39 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 @media (max-width: 480px) {
   .voting-view { width: 88%; gap: 20px; }
 }
+
+/* Gegangene Spieler in Zwischenstand und Podium – wie in der App:
+   alles blasser, der Avatar behält seine Farbe, nur der Name wird grau */
+.is-left {
+  opacity: 0.4;
+}
+
+.is-left .result-name {
+  color: #9a9a9a;
+}
+
+/* Hinweis oben in der Mitte, wenn ein Mitspieler das Spiel verlassen hat */
+.leave-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 1100;                       /* über allem, auch über dem Konfetti */
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--error);
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  pointer-events: none;                /* blockiert keine Klicks darunter */
+  opacity: 0;
+  transform: translate(-50%, -12px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.leave-toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

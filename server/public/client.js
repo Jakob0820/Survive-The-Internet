@@ -1061,18 +1061,26 @@ async function showGameResults(game) {
   resultList.scrollTop = 0;
 
   // Punkte vor und nach dieser Runde (votes/burns = nur diese Runde)
-  const totals = game.players.map((_, i) =>
+  const activeTotals = game.players.map((_, i) =>
     game.totalVotes[i] * POINTS_PER_VOTE + game.totalBurns[i] * POINTS_PER_BURN);
-  const prevTotals = game.players.map((_, i) =>
+  const activePrev = game.players.map((_, i) =>
     (game.totalVotes[i] - game.votes[i]) * POINTS_PER_VOTE +
     (game.totalBurns[i] - game.burns[i]) * POINTS_PER_BURN);
+
+  // In früheren Runden gegangene Spieler hängen hinten an: fester Punktestand, ausgegraut
+  const departed = game.departed ?? [];
+  const departedPoints = departed.map((d) => d.totalVotes * POINTS_PER_VOTE + d.totalBurns * POINTS_PER_BURN);
+  const people = [...game.players, ...departed.map((d) => ({ ...d, left: true }))];
+  const totals = [...activeTotals, ...departedPoints];
+  const prevTotals = [...activePrev, ...departedPoints];
+
   const prevRank = rankOf(prevTotals);
   const newRank = rankOf(totals);
 
   if (isLastRound){
     const ranking = [];
     newRank.forEach((rank, i) => {
-      ranking[rank] = { player: game.players[i], points: totals[i] };
+      ranking[rank] = { player: people[i], points: totals[i] };
     });
     showPodium(ranking);
     return;
@@ -1084,14 +1092,15 @@ async function showGameResults(game) {
 
   // Zeilen in Spieler-Reihenfolge; die Platzierung macht nur translateY (wie positions in der App)
   const rows = el('div', 'result-rows');
-  rows.style.height = game.players.length * RESULT_ROW_HEIGHT + 'px';
+  rows.style.height = people.length * RESULT_ROW_HEIGHT + 'px';
 
-  const entries = game.players.map((player, i) => {
+  const entries = people.map((player, i) => {
     const { name, avatarBox, points } = buildPlayerParts(player, prevTotals[i]);
 
     const row = el('div', 'resultList-item', [
       el('div', 'listItem-content', [avatarBox, name, points]),
     ]);
+    if (player.left) row.classList.add('is-left');   // gegangen: ausgegraut
     row.style.transform = rowOffset(prevRank[i]);   // startet auf dem alten Platz
     rows.appendChild(row);
     return { row, points, avatarBox, i };
@@ -1139,6 +1148,7 @@ function showPodium(ranking){
   top3.forEach((entry, place) => {
     const { name, avatarBox, points } = buildPlayerParts( entry.player, entry.points );
     const podiumPlayer = el('div', 'podium-player ' + PODIUM_CLASSES[place], [avatarBox, name, points]);
+    if (entry.player.left) podiumPlayer.classList.add('is-left');
     podiumBox.appendChild(podiumPlayer);
   });
 
@@ -1147,7 +1157,9 @@ function showPodium(ranking){
 
   rest.forEach((entry, k) => {
     const { name, avatarBox, points } = buildPlayerParts(entry.player, entry.points );
-    list.appendChild(el('div', 'podium-rest-row', [ el('p', 'podium-placement', (k + 4) + '.'), avatarBox, name, points ]));
+    const restRow = el('div', 'podium-rest-row', [ el('p', 'podium-placement', (k + 4) + '.'), avatarBox, name, points ]);
+    if (entry.player.left) restRow.classList.add('is-left');
+    list.appendChild(restRow);
   });
 
   resultLowerContent.appendChild(list);
@@ -1257,6 +1269,21 @@ socket.on('roomClosed', () => {
   leaveConfirm.classList.add('hidden');
   closeColorPicker();
   showJoinView('Der Host hat den Raum geschlossen');
+});
+
+// ---------- Hinweis: ein Mitspieler hat das Spiel verlassen ----------
+const leaveToast = document.getElementById('leaveToast');
+let leaveToastTimeout = null;
+
+function showLeaveToast(text) {
+  leaveToast.textContent = text;
+  leaveToast.classList.add('visible');
+  clearTimeout(leaveToastTimeout);   // kommt schnell ein zweiter Hinweis, startet die Zeit neu
+  leaveToastTimeout = setTimeout(() => leaveToast.classList.remove('visible'), 4000);
+}
+
+socket.on('playerLeft', ({ name } = {}) => {
+  showLeaveToast(name + ' hat das Spiel verlassen');
 });
 
 // Texte zu den Gründen, die der Server bei 'returnedToLobby' mitschicken kann

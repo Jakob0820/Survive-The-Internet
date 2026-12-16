@@ -102,6 +102,7 @@ function removePlayer(room, player) {
     return;
   }
   const index = room.players.indexOf(player);
+  const leftDuringGame = room.phase !== 'lobby';
 
   if (room.phase === 'lobby') {
     room.players = room.players.filter((p) => p !== player);
@@ -123,6 +124,8 @@ function removePlayer(room, player) {
     deleteRoom(room, false);
     return;
   }
+  // Allen anderen im Raum Bescheid geben (der Gegangene ist schon nicht mehr im Socket-Raum)
+  if (leftDuringGame) io.to(room.code).emit('playerLeft', { name: player.name });
   emitRoomUpdate(room);
 }
 
@@ -685,6 +688,20 @@ io.on('connection', (socket) => {
       return;
     }
 
+    // Gegangene Spieler mit ihrem Punktestand aufheben, damit sie in der Wertung bleiben
+    const departed = [
+      ...(room.game.departed ?? []),
+      ...room.players
+        .map((p, i) => ({ p, i }))
+        .filter(({ i }) => !keep.includes(i))
+        .map(({ p, i }) => ({
+          name: p.name,
+          color: p.color,
+          totalVotes: room.game.totalVotes[i],
+          totalBurns: room.game.totalBurns[i],
+        })),
+    ];
+
     // Alles gültig: Spieler und Punktestand mit denselben Indizes filtern
     room.players = keep.map(i => room.players[i]);
     room.game.totalVotes = keep.map(i => room.game.totalVotes[i]);
@@ -697,6 +714,7 @@ io.on('connection', (socket) => {
       duration: room.game.duration,
       totalVotes: room.game.totalVotes,
       totalBurns: room.game.totalBurns,
+      departed,           // gegangene Spieler: nur noch für die Wertung, ohne Index in players
       roundIndex: nextIndex,
       questions,
       facebookQuestions,
@@ -736,9 +754,6 @@ io.on('connection', (socket) => {
     sendToLobby(room);
 
     callback({ok: true});
-    emitRoomUpdate(room);
-    console.log(`Raum ${room.code}: Zurück zur Lobby`);
-    io.to(room.code).emit('returnedToLobby');
   })
 
 

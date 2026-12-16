@@ -112,6 +112,10 @@ const rankOf = (points) => {
 };
 
 
+// Gegangene Spieler: grauer Name statt Spielerfarbe (zusätzlich zu styles.leftPlayer)
+const LEFT_NAME_COLOR = '#9a9a9a';
+const nameColor = (player) => (player?.left ? LEFT_NAME_COLOR : player?.color);
+
 export default function ResultScreen({
     voteCount,
     burnCount,
@@ -259,7 +263,7 @@ export default function ResultScreen({
             stopSound();
             anim.stop();
         };
-    }, [isLastRound, totals, prevTotals]);
+    }, [isLastRound, totals.join(','), prevTotals.join(',')]);
 
     return (
         <>
@@ -288,6 +292,7 @@ export default function ResultScreen({
                                         key={i}
                                         style={[
                                             styles.row,
+                                            player?.left && styles.leftPlayer,
                                             {
                                                 position: 'absolute',
                                                 left: 0,
@@ -305,7 +310,7 @@ export default function ResultScreen({
                                             <Image source={player?.image} style={styles.avatarImage} resizeMode="contain" />
                                         </View>
 
-                                        <Text style={[styles.name, { color: player?.color }]} numberOfLines={1}>
+                                        <Text style={[styles.name, { color: nameColor(player) }]} numberOfLines={1}>
                                             {player?.name}
                                         </Text>
 
@@ -378,7 +383,7 @@ export default function ResultScreen({
 
                                 {/* PLATZ 2 */}
                                 {ranking[1] && (
-                                    <View style={[styles.podiumPlayer, styles.secondPlace]}>
+                                    <View style={[styles.podiumPlayer, styles.secondPlace, ranking[1].player?.left && styles.leftPlayer]}>
                                         <Image
                                             source={ranking[1].player?.image}
                                             style={styles.podiumPlayerImage}
@@ -387,7 +392,7 @@ export default function ResultScreen({
                                         <Text
                                             style={[
                                                 styles.podiumPlayerName,
-                                                { color: ranking[1].player?.color }
+                                                { color: nameColor(ranking[1].player) }
                                             ]}
                                             numberOfLines={1}
                                         >
@@ -401,7 +406,7 @@ export default function ResultScreen({
 
                                 {/* PLATZ 1 */}
                                 {ranking[0] && (
-                                    <View style={[styles.podiumPlayer, styles.firstPlace]}>
+                                    <View style={[styles.podiumPlayer, styles.firstPlace, ranking[0].player?.left && styles.leftPlayer]}>
                                         <Image
                                             source={ranking[0].player?.image}
                                             style={styles.podiumPlayerImage}
@@ -410,7 +415,7 @@ export default function ResultScreen({
                                         <Text
                                             style={[
                                                 styles.podiumPlayerName,
-                                                { color: ranking[0].player?.color }
+                                                { color: nameColor(ranking[0].player) }
                                             ]}
                                             numberOfLines={1}
                                         >
@@ -424,7 +429,7 @@ export default function ResultScreen({
 
                                 {/* PLATZ 3 */}
                                 {ranking[2] && (
-                                    <View style={[styles.podiumPlayer, styles.thirdPlace]}>
+                                    <View style={[styles.podiumPlayer, styles.thirdPlace, ranking[2].player?.left && styles.leftPlayer]}>
                                         <Image
                                             source={ranking[2].player?.image}
                                             style={styles.podiumPlayerImage}
@@ -433,7 +438,7 @@ export default function ResultScreen({
                                         <Text
                                             style={[
                                                 styles.podiumPlayerName,
-                                                { color: ranking[2].player?.color }
+                                                { color: nameColor(ranking[2].player) }
                                             ]}
                                             numberOfLines={1}
                                         >
@@ -458,7 +463,7 @@ export default function ResultScreen({
                                     persistentScrollbar={isScrollable}
                                 >
                                     {ranking.slice(3).map((item, index) => (
-                                        <View style={styles.row} key={String(item.index)}>
+                                        <View style={[styles.row, item.player?.left && styles.leftPlayer]} key={String(item.index)}>
                                             <Text style={styles.placement}>
                                                 {index + 4}.
                                             </Text>
@@ -473,7 +478,7 @@ export default function ResultScreen({
                                             <Text
                                                 style={[
                                                     styles.nameResult,
-                                                    { color: item.player?.color }
+                                                    { color: nameColor(item.player) }
                                                 ]}
                                                 numberOfLines={1}
                                             >
@@ -603,6 +608,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
     },
 
+    leftPlayer: {
+        opacity: 0.4,
+    },
     row: {
         flexDirection: 'row',
         alignItems: 'center',

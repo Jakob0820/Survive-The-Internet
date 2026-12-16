@@ -72,6 +72,8 @@ const TRANSLATIONS = {
         'room.code': 'Raumcode: ',
         'room.codeEntry': 'A B C D',
         'room.tooFewPlayers': 'Nicht genug Spieler',
+        'room.playerLeft': '{name} hat das Spiel verlassen',
+        'room.rejoinFailed': 'Du kannst dem Raum nicht wieder beitreten.',
 
         'game.turn': '{name} ist dran!',
         'game.turnOnline': 'Du bist dran!',
@@ -185,6 +187,8 @@ const TRANSLATIONS = {
         'room.code': 'Roomcode: ',
         'room.codeEntry': 'A B C D',
         'room.tooFewPlayers': 'Not enough players',
+        'room.playerLeft': '{name} left the game',
+        'room.rejoinFailed': "You can't rejoin the room.",
 
         'game.turn': "{name}'s turn!",
         'game.turnOnline': 'Your turn!',
