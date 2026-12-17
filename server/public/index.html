@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="confettiOverlay" id="confetti"></div>
+  <!-- Roter Hinweis oben, wenn ein Mitspieler das Spiel verlassen hat -->
+  <div id="leaveToast" class="leave-toast" role="status" aria-live="polite"></div>
   <div class="header">
     <h1 class="title">SURVIVE THE<br>INTERNET</h1>
     <p class="subtitle">GOONER EDITION</p>
@@ -38,6 +41,7 @@
 
     <div id="playerList" class="player-list"></div>
 
+    <p id="roomError" class="error"></p>
     <p class="host-hint">Warte, bis der Host das Spiel startet...</p>
 
     <button type="button" id="leaveButton" class="btn btn-secondary">RAUM VERLASSEN</button>
@@ -140,7 +144,16 @@
   <!-- Kopfkarte oben, darunter die Beiträge wie im EvaluationScreen; gescrollt wird mit der ganzen Seite -->
   <div id="votingView" class="voting-view hidden">
     <div class="card voting-head">
-      <h2 class="game-title" id="votingTitle">Abstimmen</h2>
+      <div class="voting-head-top">
+        <h2 class="game-title" id="votingTitle">Abstimmen</h2>
+        <div id="votingTimer" class="timer">
+          <svg width="52" height="52" viewBox="0 0 52 52">
+            <circle cx="26" cy="26" r="24" fill="none" stroke="rgba(0,0,0,0.1)" stroke-width="4"></circle>
+            <circle id="votingTimerRing" cx="26" cy="26" r="24" fill="none" stroke-width="4" stroke-linecap="round"></circle>
+          </svg>
+          <span id="votingTimerText" class="timer-text"></span>
+        </div>
+      </div>
       <p id="votingHint" class="answer-prompt">Klicke auf die Karte, die am lächerlichsten aussieht!</p>
       <p id="voteError" class="error"></p>
 
@@ -166,12 +179,13 @@
 
   <!-- 10. Ergebnisse-->
   <div id="resultView" class="result-view hidden">
-    <div class="card result-head">
+    <div id="resultHead" class="card result-head">
       <h2 class="game-title">Aktuelle Punkte</h2>
     </div>
     <div id="resultContent">
       <div id="resultList" class="result-list"></div>
     </div>
+    <div id="podiumContent" class="hidden"></div>
   </div>
 
   <!-- Bestätigung beim Verlassen -->
@@ -198,6 +212,7 @@
   <!-- Diese Datei liefert Socket.IO automatisch aus -->
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tinycolor/1.6.0/tinycolor.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

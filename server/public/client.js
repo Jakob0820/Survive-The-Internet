@@ -35,6 +35,8 @@ let transitionTimeout = null;
 let voteSubmitted = false;
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 24;
 
+let confettiAnim = null;
+
 const socket = io();
 
 // Raumcode + playerId pro Tab merken, damit man nach dem Neuladen wieder im Spiel ist
@@ -57,6 +59,7 @@ const roomView = document.getElementById('roomView');
 const nameInput = document.getElementById('nameInput');
 const codeInput = document.getElementById('codeInput');
 const joinError = document.getElementById('joinError');
+const roomError = document.getElementById('roomError');   // Hinweis in der Lobby, z. B. zu wenige Spieler
 const joinButton = document.getElementById('joinButton');
 const playerList = document.getElementById('playerList');
 const leaveConfirm = document.getElementById('leaveConfirm');
@@ -95,6 +98,10 @@ const tallyProgress = document.getElementById('tallyProgress');
 
 const resultView = document.getElementById('resultView');
 const resultList = document.getElementById('resultList');
+const resultContent = document.getElementById('resultContent');
+const resultHead = document.getElementById('resultHead');
+const podiumContent = document.getElementById('podiumContent');
+const confettiContainer = document.getElementById('confetti');
 
 const ALL_VIEWS = [joinView, roomView, transitionView, gameView, answerSplashView, answerView, evaluationView, votingView, tallyView, resultView];
 
@@ -109,6 +116,11 @@ const answerTimerUi = {
   ring: document.getElementById('answerTimerRing'),
   text: document.getElementById('answerTimerText'),
 };
+const votingTimerUi = {
+  timer: document.getElementById('votingTimer'),
+  ring: document.getElementById('votingTimerRing'),
+  text: document.getElementById('votingTimerText'),
+}
 
 function hideAllViews() {
   ALL_VIEWS.forEach((view) => view.classList.add('hidden'));
@@ -117,6 +129,8 @@ function hideAllViews() {
 function showJoinView(errorText = '') {
   tallyRun++;
   resultRun++;
+  stopConfetti();
+  roomError.textContent = '';   // alter Lobby-Hinweis gehört nicht in den nächsten Raum
   stopTimer();
   stopTransition();
   hideAllViews();
@@ -387,6 +401,8 @@ answerForm.addEventListener('submit', (event) => {
 function enterGame(game, fallbackTransitionMs = DEFAULT_TRANSITION_MS) {
   tallyRun++;
   resultRun++;
+  stopConfetti();
+  roomError.textContent = '';
   // Der Server schickt die Restzeit inklusive Übergang
   const hasTimer = game.timeLeftMs != null;
   const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
@@ -434,8 +450,6 @@ function showAnswerSplash(info) {
 
 function showAnswerWaiting() {
   responseSubmitted = true;
-  stopTimer();
-  answerTimerUi.timer.classList.add('hidden');
   responseForm.classList.add('hidden');
   answerWaiting.classList.remove('hidden');
   document.getElementById('answerTitle').textContent = 'Abgeschickt!';
@@ -535,6 +549,7 @@ function submitResponse() {
 
 function showEvaluationWaiting(){
   stopTimer();
+  answerTimerUi.timer.classList.add('hidden');
   stopTransition();
   hideAllViews();
   evaluationView.classList.remove('hidden');
@@ -822,10 +837,14 @@ function showVotingView(game){
   votingContent.classList.remove('hidden');
   document.getElementById('votingTitle').textContent = 'Abstimmen';
   window.scrollTo(0, 0);
+  votingTimerUi.ring.setAttribute('stroke', me.color);
 
   voteList.innerHTML = '';
   voteError.textContent = '';
   voteSubmitted = false;
+
+  const hasTimer = game.timeLeftMs != null;
+  const timerEndsAt = hasTimer ? Date.now() + game.timeLeftMs : null;
 
   const round = game.rounds[game.roundIndex];
 
@@ -861,6 +880,7 @@ function showVotingView(game){
 
   // erst messen, wenn die Karten sichtbar im Layout sind
   requestAnimationFrame(fitAllVoteTexts);
+  startTimer(game.votingDuration, timerEndsAt, votingTimerUi, () => {voteSubmitted = true});
 
   if (game.voteSubmitted?.[myIndex]) {
     showVoteWaiting();
@@ -885,6 +905,7 @@ function submitVote(entryIndex) {
 function showVoteWaiting(){
   stopTimer();
   stopTransition();
+  votingTimerUi.timer.classList.add('hidden');
   votingContent.classList.add('hidden');
   votingHint.classList.add('hidden');
   voteError.textContent = '';
@@ -893,10 +914,20 @@ function showVoteWaiting(){
   window.scrollTo(0, 0);
 }
 
-const POINTS_RESPONSE = 80;
-const POINTS_ANSWER = 30;
+// Gleiche Werte wie POINTS_PER_VOTE/POINTS_PER_BURN in src/constants/stats.js (der Browser kann die App-Datei nicht importieren)
+const POINTS_PER_VOTE = 80;
+const POINTS_PER_BURN = 30;
 let tallyRun = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Zeiten wie im EvaluationScreen (startTally / runTally / playTallyReveal)
+const TALLY_START_MS = 900 + 500;   // 900 ms Verzögerung + 500 ms Zurückspulen zu Karte 0 (wie beim Host)
+const THUMB_STAGGER_MS = 180;       // Abstand zwischen zwei 👍
+const THUMB_SPRING_MS = 1330;       // so lange braucht die letzte 👍-Feder (friction 4 / tension 140), bis sie ruht
+const POINTS_TOTAL_MS = 350 + 200 + 900 + 3000;   // Leiste einfahren + Pause + Hochzählen + Stehenlassen
+// Kartenwechsel: in der App eine Scroll-Bewegung von 350 ms → hier 175 ms raus + 175 ms rein
+const CARD_OUT_MS = 175;
+const CARD_IN_MS = 175;
 
 async function showVoteResults(game) {
   const run = ++tallyRun;
@@ -920,23 +951,21 @@ async function showVoteResults(game) {
     tallyStage.replaceChildren(item);
     card.querySelectorAll('.fit').forEach(fitText);
 
-    // Zeiten wie runTally / playTallyReveal im EvaluationScreen:
-    // erste Karte: 900 ms Verzögerung + 500 ms Zurückspulen, danach 350 ms Einschieben
-    await sleep(k === 0 ? 900 + 500 : 350);
+    // erste Karte: Startverzögerung; danach nur noch das Reinpoppen (zweite Hälfte des Wechsels)
+    await sleep(k === 0 ? TALLY_START_MS : CARD_IN_MS);
     item.appendChild(buildThumbs(votes));
-    // 👍 alle 180 ms, der letzte Spring schwingt noch ca. 650 ms aus
-    await sleep(votes ? (votes - 1) * 180 + 650 : 0);
+    // 👍 nacheinander, dann warten, bis die letzte Feder ausgeschwungen ist (bei 0 Stimmen sofort weiter)
+    await sleep(votes ? (votes - 1) * THUMB_STAGGER_MS + THUMB_SPRING_MS : 0);
     // Punkteleiste unter der Karte (wie tallyPointsBox), zählt nach 350 + 200 ms los
     const points = buildPoints(game, entry, votes);
     tallyStage.appendChild(points);
-    // Leiste 350 + Pause 200 + Hochzählen 900 + Stehenlassen 3000
-    await sleep(350 + 200 + 900 + 3000);
+    await sleep(POINTS_TOTAL_MS);
 
     // letzte Karte bleibt stehen, danach direkt weiter (wie onShowResult)
     if (k < order.length - 1) {
-      item.classList.add('leaving');     // Karte fliegt raus
-      points.classList.add('leaving');   // Leiste blendet aus (200 ms)
-      await sleep(350);
+      item.classList.add('leaving');     // Karte fliegt raus (erste Hälfte des Wechsels)
+      points.classList.add('leaving');   // Leiste blendet gleichzeitig aus
+      await sleep(CARD_OUT_MS);
     }
   }
   if (run === tallyRun) showGameResults(game);
@@ -970,7 +999,7 @@ function buildThumbs(votes) {
 
   for (let j = 0; j < votes; j++) {
     const thumb = el('span', 'tally-thumb', '👍');
-    thumb.style.animationDelay = j * 180 + 'ms';
+    thumb.style.animationDelay = j * THUMB_STAGGER_MS + 'ms';
     pill.appendChild(thumb);
   }
   return pill;
@@ -982,8 +1011,8 @@ function buildPoints(game, entry, votes) {
 
   return el('div', 'tally-points', [
     el('p', 'tally-label', 'Punkte'),
-    buildChip(responseAuthor, votes * POINTS_RESPONSE, 'primary'),
-    buildChip(answerAuthor, votes * POINTS_ANSWER, 'secondary'),
+    buildChip(responseAuthor, votes * POINTS_PER_VOTE, 'primary'),
+    buildChip(answerAuthor, votes * POINTS_PER_BURN, 'secondary'),
   ]);
 }
 
@@ -1032,33 +1061,53 @@ function rowOffset(rank) {
 
 async function showGameResults(game) {
   const run = ++resultRun;
+  const isLastRound = game.roundIndex >= game.rounds.length - 1;
   hideAllViews();
   resultView.classList.remove('hidden');
   resultList.replaceChildren();
   resultList.scrollTop = 0;
 
   // Punkte vor und nach dieser Runde (votes/burns = nur diese Runde)
-  const totals = game.players.map((_, i) =>
-    game.totalVotes[i] * POINTS_RESPONSE + game.totalBurns[i] * POINTS_ANSWER);
-  const prevTotals = game.players.map((_, i) =>
-    (game.totalVotes[i] - game.votes[i]) * POINTS_RESPONSE +
-    (game.totalBurns[i] - game.burns[i]) * POINTS_ANSWER);
+  const activeTotals = game.players.map((_, i) =>
+    game.totalVotes[i] * POINTS_PER_VOTE + game.totalBurns[i] * POINTS_PER_BURN);
+  const activePrev = game.players.map((_, i) =>
+    (game.totalVotes[i] - game.votes[i]) * POINTS_PER_VOTE +
+    (game.totalBurns[i] - game.burns[i]) * POINTS_PER_BURN);
+
+  // In früheren Runden gegangene Spieler hängen hinten an: fester Punktestand, ausgegraut
+  const departed = game.departed ?? [];
+  const departedPoints = departed.map((d) => d.totalVotes * POINTS_PER_VOTE + d.totalBurns * POINTS_PER_BURN);
+  const people = [...game.players, ...departed.map((d) => ({ ...d, left: true }))];
+  const totals = [...activeTotals, ...departedPoints];
+  const prevTotals = [...activePrev, ...departedPoints];
+
   const prevRank = rankOf(prevTotals);
   const newRank = rankOf(totals);
 
+  if (isLastRound){
+    const ranking = [];
+    newRank.forEach((rank, i) => {
+      ranking[rank] = { player: people[i], points: totals[i] };
+    });
+    showPodium(ranking);
+    return;
+  }
+
+  resultContent.classList.remove('hidden');
+  resultHead.classList.remove('hidden');
+  podiumContent.classList.add('hidden');
+
   // Zeilen in Spieler-Reihenfolge; die Platzierung macht nur translateY (wie positions in der App)
   const rows = el('div', 'result-rows');
-  rows.style.height = game.players.length * RESULT_ROW_HEIGHT + 'px';
+  rows.style.height = people.length * RESULT_ROW_HEIGHT + 'px';
 
-  const entries = game.players.map((player, i) => {
-    const name = el('p', 'result-name', player.name);
-    name.style.setProperty('--player-color', player.color);
-    const points = el('p', 'player-points', String(prevTotals[i]));
-    const avatarBox = el('div', 'result-avatar-box', [avatar(playerImage(player.color), 'player-icon')]);
+  const entries = people.map((player, i) => {
+    const { name, avatarBox, points } = buildPlayerParts(player, prevTotals[i]);
 
     const row = el('div', 'resultList-item', [
       el('div', 'listItem-content', [avatarBox, name, points]),
     ]);
+    if (player.left) row.classList.add('is-left');   // gegangen: ausgegraut
     row.style.transform = rowOffset(prevRank[i]);   // startet auf dem alten Platz
     rows.appendChild(row);
     return { row, points, avatarBox, i };
@@ -1085,7 +1134,73 @@ async function showGameResults(game) {
   const winner = entries.find(({ i }) => newRank[i] === 0);
   winner?.avatarBox.appendChild(icon('trophy', 28, 'result-trophy'));
 
-  //TODO
+}
+
+function showPodium(ranking){
+  
+  podiumContent.replaceChildren();
+  podiumContent.classList.remove('hidden');
+  resultContent.classList.add('hidden');
+  resultHead.classList.add('hidden');
+  const top3 = ranking.slice(0, 3);
+  const rest = ranking.slice(3);
+
+  const podiumBox = el('div', 'podium-box');
+  const img = el('img', 'podium-image');
+  img.src = 'result/podium.png';
+  img.alt = '';
+  podiumBox.appendChild(img);
+  const PODIUM_CLASSES = ['podium-first', 'podium-second', 'podium-third'];
+
+  top3.forEach((entry, place) => {
+    const { name, avatarBox, points } = buildPlayerParts( entry.player, entry.points );
+    const podiumPlayer = el('div', 'podium-player ' + PODIUM_CLASSES[place], [avatarBox, name, points]);
+    if (entry.player.left) podiumPlayer.classList.add('is-left');
+    podiumBox.appendChild(podiumPlayer);
+  });
+
+  const list = el('div', 'podium-rest');
+  const resultLowerContent = el('div', 'result-lower-content');
+
+  rest.forEach((entry, k) => {
+    const { name, avatarBox, points } = buildPlayerParts(entry.player, entry.points );
+    const restRow = el('div', 'podium-rest-row', [ el('p', 'podium-placement', (k + 4) + '.'), avatarBox, name, points ]);
+    if (entry.player.left) restRow.classList.add('is-left');
+    list.appendChild(restRow);
+  });
+
+  resultLowerContent.appendChild(list);
+  podiumContent.appendChild(podiumBox);
+  podiumContent.appendChild(resultLowerContent);
+  playConfetti();
+}
+
+function buildPlayerParts(player, points){
+  const name = el('p', 'result-name', player.name);
+  name.style.setProperty('--player-color', player.color);
+  const pointsEl = el('p', 'player-points', String(points));
+  const avatarBox = el('div', 'result-avatar-box', [avatar(playerImage(player.color), 'player-icon')]);
+
+  return { name, avatarBox, points: pointsEl };
+}
+
+function playConfetti(){
+  stopConfetti();
+  confettiAnim = lottie.loadAnimation({
+    container: confettiContainer,
+    renderer: 'svg',
+    loop: false,
+    autoplay: true,
+    path: 'result/celebrate.json',
+    rendererSettings: { preserveAspectRatio: 'xMidYMid slice' }
+  });
+}
+
+function stopConfetti() {
+  if (confettiAnim) {
+    confettiAnim.destroy();
+    confettiAnim = null;
+  }
 }
 
 responseForm.addEventListener('submit', (event) => {
@@ -1161,6 +1276,36 @@ socket.on('roomClosed', () => {
   leaveConfirm.classList.add('hidden');
   closeColorPicker();
   showJoinView('Der Host hat den Raum geschlossen');
+});
+
+// ---------- Hinweis: ein Mitspieler hat das Spiel verlassen ----------
+const leaveToast = document.getElementById('leaveToast');
+let leaveToastTimeout = null;
+
+function showLeaveToast(text) {
+  leaveToast.textContent = text;
+  leaveToast.classList.add('visible');
+  clearTimeout(leaveToastTimeout);   // kommt schnell ein zweiter Hinweis, startet die Zeit neu
+  leaveToastTimeout = setTimeout(() => leaveToast.classList.remove('visible'), 4000);
+}
+
+socket.on('playerLeft', ({ name } = {}) => {
+  showLeaveToast(name + ' hat das Spiel verlassen');
+});
+
+// Texte zu den Gründen, die der Server bei 'returnedToLobby' mitschicken kann
+const LOBBY_REASONS = {
+  tooFewPlayers: 'Nicht genug Spieler',
+};
+
+socket.on('returnedToLobby', (data) => {
+  tallyRun++;
+  resultRun++;
+  stopConfetti();
+  stopTimer();
+  stopTransition();
+  roomError.textContent = LOBBY_REASONS[data?.reason] ?? '';
+  showRoomView();
 });
 
 socket.on('disconnect', () => {

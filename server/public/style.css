@@ -166,6 +166,9 @@ input:focus {
   font-size: 14px;
 }
 
+/* Lobby-Hinweis nimmt ohne Text keinen Platz ein */
+#roomError:empty { display: none; }
+
 /* Spielerliste – wie RoomSettingsScreen */
 .player-list {
   display: flex;
@@ -729,8 +732,31 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 }
 
 .voting-view .card { width: 100%; }
-.voting-head .game-title { text-align: center; }
+.voting-head .game-title {
+  text-align: center;
+  white-space: nowrap;
+}
 .voting-head .error:empty { display: none; }
+
+/* Titel bleibt mittig, der Timer sitzt rechts daneben (aus dem Fluss genommen) */
+.voting-head-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;            /* Höhe des Timers, damit nichts überlappt */
+}
+
+.voting-head-top .game-title {
+  padding: 0 60px;             /* Platz für den Timer links und rechts, damit der Titel wirklich mittig bleibt */
+}
+
+.voting-head-top .timer {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
 
 .vote-list {
   display: flex;
@@ -812,12 +838,13 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  animation: tallyCardIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: tallyCardIn 0.175s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* … und fliegt nach links raus */
+/* … und fliegt nach links raus. Raus + rein = 350 ms wie das Scrollen in der App
+   (Dauer passend zu CARD_OUT_MS / CARD_IN_MS in client.js) */
 .tally-item.leaving {
-  animation: tallyCardOut 0.35s ease-in forwards;
+  animation: tallyCardOut 0.175s ease-in forwards;
 }
 
 .tally-card { cursor: default; }
@@ -873,9 +900,9 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
   animation: tallyPointsIn 0.35s ease-out both;
 }
 
-/* blendet beim Kartenwechsel aus (pointsAnim → 0 in 200 ms) */
+/* blendet beim Kartenwechsel zusammen mit der Karte aus */
 .tally-points.leaving {
-  animation: tallyPointsOut 0.2s ease-in forwards;
+  animation: tallyPointsOut 0.175s ease-in forwards;
 }
 
 .tally-label {
@@ -1078,6 +1105,111 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 /* Handy: gleiche Breite wie die übrigen Karten */
 @media (max-width: 480px) {
   .result-view { width: 88%; }
+}
+
+/* ---------- Podium (letzte Runde) – wie im ResultScreen ---------- */
+.confettiOverlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+#podiumContent {
+  padding-top: 10px;
+}
+
+/* Bezugsrahmen fürs Bild und die drei Plätze (podiumBox) */
+.podium-box {
+  position: relative;
+  height: 335px;
+}
+
+/* Podestbild unten in der Box; die Plätze stehen darüber auf den Stufen */
+.podium-image {
+  position: absolute;
+  bottom: 0;
+  left: 5%;
+  width: 90%;
+  height: auto;
+}
+
+/* Ein Platz: Bild, Name, Punkte untereinander (podiumPlayer) */
+.podium-player {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 110px;
+}
+
+/* Platz 1 mittig und am höchsten, 2 links, 3 rechts (firstPlace / secondPlace / thirdPlace) */
+.podium-first  { top: 10px; left: 50%; margin-left: -55px; }
+.podium-second { top: 70px; left: 7%; }
+.podium-third  { top: 100px; right: 7%; }
+
+/* Teile aus buildPlayerParts auf dem Podium anders groß als in der Zeile */
+.podium-player .player-icon {
+  width: 65px;
+  height: 65px;
+  margin: 0;
+}
+
+.podium-player .result-name {
+  flex: none;
+  max-width: 110px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.podium-player .player-points {
+  margin: 0;
+  font-size: 22px;
+}
+
+/* Plätze ab 4 (remainingPlayers); ab 3 Zeilen scrollbar wie VISIBLE_REMAINING_ROWS = 2 */
+.result-lower-content {
+  padding-bottom: 10px;
+}
+
+.podium-rest {
+  max-height: calc(2 * 60px);
+  margin-top: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.podium-rest-row {
+  display: flex;
+  align-items: center;
+  height: 60px;   /* REMAINING_ROW_HEIGHT */
+}
+
+/* Feste Breite, damit die Bilder unabhängig von der Ziffer untereinander stehen */
+.podium-placement {
+  flex-shrink: 0;
+  width: 26px;
+  margin: 0 0 0 20px;
+  color: #000000;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+/* avatarBoxResult 60 × 60, Bild 70 % */
+.podium-rest-row .player-icon {
+  width: 42px;
+  height: 42px;
+  margin: 0 11px 0 9px;
+}
+
+.podium-rest-row .result-name {
+  font-size: 20px;
+}
+
+.podium-rest-row .player-points {
+  margin: 0 20px 0 5px;
+  font-size: 26px;
 }
 
 @keyframes resultClimb {
@@ -1575,4 +1707,40 @@ textarea:focus { outline: none; border-color: var(--player-color, var(--blue)); 
 /* Handy: gleiche Breite wie die übrigen Karten */
 @media (max-width: 480px) {
   .voting-view { width: 88%; gap: 20px; }
+}
+
+/* Gegangene Spieler in Zwischenstand und Podium – wie in der App:
+   alles blasser, der Avatar behält seine Farbe, nur der Name wird grau */
+.is-left {
+  opacity: 0.4;
+}
+
+.is-left .result-name {
+  color: #9a9a9a;
+}
+
+/* Hinweis oben in der Mitte, wenn ein Mitspieler das Spiel verlassen hat */
+.leave-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 1100;                       /* über allem, auch über dem Konfetti */
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--error);
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  pointer-events: none;                /* blockiert keine Klicks darunter */
+  opacity: 0;
+  transform: translate(-50%, -12px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.leave-toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }

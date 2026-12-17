@@ -1,3 +1,8 @@
+// Punkte pro Stimme: der Kommentar bekommt POINTS_PER_VOTE, die Originalantwort POINTS_PER_BURN
+// (Im Web-Client server/public/client.js stehen dieselben Werte, bitte gleich halten.)
+export const POINTS_PER_VOTE = 80;
+export const POINTS_PER_BURN = 30;
+
 const rnd = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 export function createFakeStats() {

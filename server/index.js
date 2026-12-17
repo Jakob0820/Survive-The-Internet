@@ -8,14 +8,42 @@ const app = express();
 const server = http.createServer(app);   // Express in einen HTTP-Server packen
 const io = new Server(server, {
   cors: { origin: '*' },                 // nur für die Web-Version nötig
+  maxHttpBufferSize: 100_000,            // max. 100 KB pro Nachricht (Standard: 1 MB); größere trennen die Verbindung
 });
 const PORT = process.env.PORT || 3000;   // Hoster geben den Port per Umgebungsvariable vor
 let connectionCount = 0;
 const MIN_PLAYERS = 3;
 const RECONNECT_GRACE_MS = 30000;
 const TRANSITION_MS = 3000;     // Puffer für den Rundenübergang in der App
-const ANSWER_INTRO_MS = 3000;   // "Geschafft!"-Einblendung vor der Antwortphase (wie im AnswerScreen)
-const GRACE_MS = 2000;          // Puffer für Antworten, die genau bei 0 unterwegs sind   // so lange bleibt ein getrennter Spieler im Raum (z. B. Seite neu geladen)
+const ANSWER_INTRO_MS = 3000;   // "Geschafft!"-Einblendung vor der Antwortphase
+const GRACE_MS = 2000; 
+const VOTING_SECONDS = 30;
+const MAX_NAME_LENGTH = 12;
+const MAX_ROOMS = 100;
+
+const isShortString = (s, max) => typeof s === 'string' && s.length <= max;
+
+const isValidFacebookQuestion = (q) =>
+  q && typeof q === 'object'
+  && isShortString(q.question, 300)
+  && Array.isArray(q.options)
+  && q.options.length >= 2 && q.options.length <= 4
+  && q.options.every((o) =>
+    o && typeof o === 'object'
+    && isShortString(o.label, 50)
+    && isShortString(o.image, 50));
+
+const isValidFacebookQuestions = (list, n) =>
+  Array.isArray(list)
+  && (list.length === 0 || list.length === n)
+  && list.every(isValidFacebookQuestion);
+
+// Jede Zahl von 0 bis n-1 kommt genau einmal vor
+const isPermutation = (list, n) =>
+  Array.isArray(list)
+  && list.length === n
+  && new Set(list).size === n
+  && list.every((v) => Number.isInteger(v) && v >= 0 && v < n);
 
 // Timer für getrennte Spieler: playerId → Timeout (bewusst NICHT im Raum-Objekt, weil Timeouts nicht verschickt werden können)
 const disconnectTimers = new Map();
@@ -101,6 +129,7 @@ function removePlayer(room, player) {
     return;
   }
   const index = room.players.indexOf(player);
+  const leftDuringGame = room.phase !== 'lobby';
 
   if (room.phase === 'lobby') {
     room.players = room.players.filter((p) => p !== player);
@@ -122,12 +151,19 @@ function removePlayer(room, player) {
     deleteRoom(room, false);
     return;
   }
+  // Allen anderen im Raum Bescheid geben (der Gegangene ist schon nicht mehr im Socket-Raum)
+  if (leftDuringGame) io.to(room.code).emit('playerLeft', { name: player.name });
   emitRoomUpdate(room);
 }
 
 function recordAnswer(room, index, answer, facebookOption) {
   room.game.answers[index] = String(answer ?? '').slice(0, 100);
-  room.game.facebookOptions[index] = Number.isInteger(facebookOption) ? facebookOption : null;
+  // Nur gültige Optionen der eigenen Facebook-Frage annehmen (in normalen Runden gibt es keine → null)
+  const optionCount = room.game.facebookQuestions[index]?.options?.length ?? 0;
+  room.game.facebookOptions[index] =
+    Number.isInteger(facebookOption) && facebookOption >= 0 && facebookOption < optionCount
+      ? facebookOption
+      : null;
   room.game.submitted[index] = true;
   console.log(`Raum ${room.code}: Antwort von ${room.players[index].name}`);
 
@@ -164,13 +200,13 @@ function recordVote(room, index, voteIndex) {
 }
 
 // Startet den Server-Timer einer Phase: Vorlauf (Übergang/Einblendung) + Spielzeit + Puffer
-function startPhaseTimer(room, leadInMs, onTimeout) {
+function startPhaseTimer(room, leadInMs, onTimeout, seconds = room.game.duration) {
   clearTimeout(room.timer);
   room.timer = null;
   room.game.endsAt = null;
-  if (!(room.game.duration > 0)) return;   // Timer aus: es wird gewartet, bis alle fertig sind
+  if (!(seconds > 0)) return;   // Timer aus: es wird gewartet, bis alle fertig sind
 
-  const timeLeftMs = leadInMs + room.game.duration * 1000;
+  const timeLeftMs = leadInMs + seconds * 1000;
   room.game.endsAt = Date.now() + timeLeftMs;
   room.timer = setTimeout(() => onTimeout(room), timeLeftMs + GRACE_MS);
 }
@@ -214,6 +250,17 @@ function finishVotingPhase(room) {
   io.to(room.code).emit('allVotesSubmitted', gameStateFor(room));
 }
 
+function sendToLobby(room, reason = null) {
+  room.players = room.players.filter((p) => !p.left);
+  room.phase = 'lobby';
+  room.game = null;
+  clearTimeout(room.timer);
+  room.timer = null;
+  emitRoomUpdate(room);
+  io.to(room.code).emit('returnedToLobby', {reason});
+  console.log(`Raum ${room.code}: Zurück zur Lobby`);
+}
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));  // liefert die Test-Webseite aus
 app.get('/ping', (req, res) => {
@@ -237,21 +284,22 @@ io.on('connection', (socket) => {
   connectionCount++;
   io.emit('playerCount', connectionCount);
 
-  socket.on('message', (text) => {
-    console.log(`${socket.id}: ${text}`);
-    io.emit('message', { from: socket.id, text });   // an ALLE weiterleiten
-  });
-
-  socket.on('notification', (messageInput) => {
-    io.emit('notification', {from: socket.id, messageInput});
-  })
-
-  socket.on('createRoom', ({ name }, callback) => {
+  socket.on('createRoom', ({ name } = {}, callback = () => {}) => {
 
     // 1. Eingabe prüfen: Wenn kein Name eingegeben wurde return
-    const trimmedName = (name || '').trim();
+    const trimmedName = String(name ?? '').trim().slice(0, MAX_NAME_LENGTH);
     if (!trimmedName) {
       callback({ ok: false, error: 'Bitte gib einen Namen ein' });
+      return;
+    }
+
+    if (socket.data.roomCode) {
+      callback({ ok: false, error: 'Du bist bereits in einem Raum' });
+      return;
+    }
+
+    if (rooms.size >= MAX_ROOMS) {
+      callback({ ok: false, error: 'Server ist gerade voll, versuch es später nochmal' });
       return;
     }
 
@@ -280,9 +328,9 @@ io.on('connection', (socket) => {
   });
 
   //Raum beitreten
-  socket.on('joinRoom', ({name, code}, callback) => {
-    const trimmedName = (name || '').trim();
-    const trimmedCode = (code || '').trim().toUpperCase();
+  socket.on('joinRoom', ({name, code} = {}, callback = () => {}) => {
+    const trimmedName = String(name ?? '').trim().slice(0, MAX_NAME_LENGTH);
+    const trimmedCode = String(code ?? '').trim().toUpperCase();
     const room = rooms.get(trimmedCode);
     const id = socket.id;
 
@@ -290,7 +338,11 @@ io.on('connection', (socket) => {
       callback({ ok: false, error: 'Bitte gib einen Namen ein' });
       return;
     }
-    if (!trimmedCode || code.length != 4) {
+    if (socket.data.roomCode) {
+      callback({ ok: false, error: 'Du bist bereits in einem Raum' });
+      return;
+    }
+    if (!trimmedCode || trimmedCode.length != 4) {
       callback({ ok: false, error: 'Bitte gib einen gültigen Code ein' });
       return;
     }
@@ -358,8 +410,13 @@ io.on('connection', (socket) => {
 
   // Nach dem Neuladen / Verbindungsabbruch: mit der gespeicherten playerId zurück in den Raum
   socket.on('rejoinRoom', ({ code, playerId } = {}, callback = () => {}) => {
-    const room = rooms.get(String(code || '').toUpperCase());
-    const player = playerId && room?.players.find((p) => p.playerId === playerId);
+    // playerId muss ein String sein: sonst nicht weitersuchen (z. B. Objekte oder Zahlen von außen)
+    if (typeof playerId !== 'string' || !playerId) {
+      callback({ ok: false, error: 'Der Raum existiert nicht mehr' });
+      return;
+    }
+    const room = rooms.get(String(code ?? '').trim().toUpperCase());
+    const player = room?.players.find((p) => p.playerId === playerId);
     if (!room || !player || player.left) {
       callback({ ok: false, error: 'Der Raum existiert nicht mehr' });
       return;
@@ -387,7 +444,7 @@ io.on('connection', (socket) => {
   });
 
   // Farbe des eigenen Spielers ändern
-  socket.on('changeColor', ({ color }, callback = () => {}) => {
+  socket.on('changeColor', ({ color } = {}, callback = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room) {
       callback({ ok: false, error: 'Du bist in keinem Raum' });
@@ -422,16 +479,31 @@ io.on('connection', (socket) => {
       callback({ ok: false, error: 'Du bist nicht der Host'});
       return;
     }
-    if(room.players.length < MIN_PLAYERS){
-      callback({ ok: false, error: 'Zu wenige Spieler'});
-      return;
-    }
+
     if(room.phase !== 'lobby'){
       callback({ ok: false, error: 'Spiel wurde bereits gestartet'});
       return;
     }
+
+    if (!Number.isInteger(duration) || (duration !== 0 && (duration < 5 || duration > 300))) {
+      callback({ ok: false, error: 'Ungültige Dauer' });
+      return;
+    }
+
+    if (!isValidFacebookQuestions(facebookQuestions, room.players.length)) {
+      callback({ ok: false, error: 'Ungültige Spieldaten' });
+      return;
+    }
+
+    room.players = room.players.filter((p) => !p.left);
+
+    if(room.players.length < MIN_PLAYERS){
+      callback({ ok: false, error: 'Zu wenige Spieler'});
+      return;
+    }
     // Für jeden Spieler muss genau eine Frage dabei sein
-    if(!Array.isArray(rounds) || rounds.length === 0 || !Array.isArray(questions) || questions.length !== room.players.length){
+    if(!Array.isArray(rounds) || rounds.length === 0 || rounds.length > 20 || 
+        !Array.isArray(questions) || questions.length !== room.players.length || !questions.every((q) => isShortString(q, 300))){
       callback({ ok: false, error: 'Ungültige Spieldaten'});
       return;
     }
@@ -578,7 +650,14 @@ io.on('connection', (socket) => {
 
     const n = room.players.length;
 
+    // Die Reihenfolge der Karten muss jeden Spielerindex genau einmal enthalten
+    if (!isPermutation(order, n)) {
+      callback({ ok: false, error: 'Ungültige Reihenfolge' });
+      return;
+    }
+
     room.phase = 'voting';
+    room.game.votingDuration = VOTING_SECONDS;
     room.game.evaluationOrder = order;
     room.game.votes = Array(n).fill(0);
     room.game.burns = Array(n).fill(0);
@@ -587,6 +666,8 @@ io.on('connection', (socket) => {
 
     //Wer den Raum verlassen hat stimmt nicht ab
     room.players.forEach((p, i) => { if (p.left) room.game.voteSubmitted[i] = true; });
+
+    startPhaseTimer( room, 0, finishVotingPhase, VOTING_SECONDS );
 
     console.log(`Raum ${room.code}: Votingphase gestartet`);
     callback({ ok: true });
@@ -646,17 +727,48 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if(!Array.isArray(questions) || questions.length !== room.players.length){
+    const nextIndex = room.game.roundIndex + 1;
+    if (nextIndex >= room.game.rounds.length){
+      callback({ ok: false, error: 'Es gibt keine weitere Runde' });
+      return;
+    }
+
+    // Verlassene Spieler regeln: Indizes der Gebliebenen merken, aber erst nach allen Prüfungen übernehmen
+    const keep = room.players.map((p, i) => p.left ? -1 : i).filter(i => i >= 0);
+
+    if (keep.length < MIN_PLAYERS){
+      sendToLobby(room, 'tooFewPlayers');   // filtert die Gegangenen selbst
+      callback({ ok: true });
+      return;
+    }
+
+    // Gleiche Prüfungen wie bei startGame, nur mit der Anzahl der gebliebenen Spieler
+    if(!Array.isArray(questions) || questions.length !== keep.length
+        || !questions.every((q) => isShortString(q, 300))
+        || !isValidFacebookQuestions(facebookQuestions, keep.length)){
       callback({ ok: false, error: 'Ungültige Spieldaten'});
       return;
     }
 
-    const nextIndex = room.game.roundIndex + 1;
-    if (nextIndex >= room.game.rounds.length){
-      callback({ ok: false, error: 'Es gibt keine weitere Runde' });
-      //TODO: später kann man hier das nächste Spiel starten
-      return;
-    }
+    // Gegangene Spieler mit ihrem Punktestand aufheben, damit sie in der Wertung bleiben
+    const departed = [
+      ...(room.game.departed ?? []),
+      ...room.players
+        .map((p, i) => ({ p, i }))
+        .filter(({ i }) => !keep.includes(i))
+        .map(({ p, i }) => ({
+          name: p.name,
+          color: p.color,
+          totalVotes: room.game.totalVotes[i],
+          totalBurns: room.game.totalBurns[i],
+        })),
+    ];
+
+    // Alles gültig: Spieler und Punktestand mit denselben Indizes filtern
+    room.players = keep.map(i => room.players[i]);
+    room.game.totalVotes = keep.map(i => room.game.totalVotes[i]);
+    room.game.totalBurns = keep.map(i => room.game.totalBurns[i]);
+
 
     room.phase = 'question';
     room.game = {
@@ -664,6 +776,7 @@ io.on('connection', (socket) => {
       duration: room.game.duration,
       totalVotes: room.game.totalVotes,
       totalBurns: room.game.totalBurns,
+      departed,           // gegangene Spieler: nur noch für die Wertung, ohne Index in players
       roundIndex: nextIndex,
       questions,
       facebookQuestions,
@@ -671,16 +784,7 @@ io.on('connection', (socket) => {
       facebookOptions: Array(room.players.length).fill(null),
       submitted: Array(room.players.length).fill(false),
     };
-
-    // Wer das Spiel verlassen hat, antwortet nicht mehr
-    room.players.forEach((p, i) => {
-      if (p.left) {
-        room.game.answers[i] = '';
-        room.game.submitted[i] = true;
-      }
-    });
   
-
     startPhaseTimer(room, TRANSITION_MS, finishQuestionPhase);
 
     console.log(`Runde ${nextIndex + 1} gestartet in Raum ${room.code}`);
@@ -688,6 +792,33 @@ io.on('connection', (socket) => {
     io.to(room.code).emit('nextRoundStarted', gameStateFor(room));
 
   });
+
+  socket.on('returnToLobby', (data = {}, callback = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if(!room){
+      callback({ ok: false, error: 'Der Raum existiert nicht mehr'});
+      return;
+    }
+    if(room.phase !== 'result'){
+      callback({ok: false, error: 'Du kannst gerade nicht zurück zur Lobby'})
+      return;
+    }
+    if (room.game.roundIndex < room.game.rounds.length - 1){
+      callback({ok: false, error: 'Das Spiel läuft noch'})
+      return;
+    }
+    if(room.hostId !== socket.id){
+      callback({ ok: false, error: 'Du bist nicht der Host'});
+      return;
+    }
+
+    sendToLobby(room);
+
+    callback({ok: true});
+  })
+
+
 
 });
 

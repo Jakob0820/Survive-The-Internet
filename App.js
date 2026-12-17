@@ -2,6 +2,8 @@ import React, {useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   View,
+  Text,
+  Animated,
   SafeAreaView,
   StatusBar,
   AppState,
@@ -23,7 +25,7 @@ import { DEFAULT_LANGUAGE, LanguageContext, translate } from './src/constants/tr
 import GameTransitionScreen from './src/screens/GameTransitionScreen';
 import AnswerScreen from './src/screens/AnswerScreen';
 import EvaluationScreen from './src/screens/EvaluationScreen';
-import { createFakeStats } from './src/constants/stats';
+import { createFakeStats, POINTS_PER_VOTE, POINTS_PER_BURN } from './src/constants/stats';
 import ResultScreen from './src/screens/ResultScreen';
 import EvaluationWaitingScreen from './src/screens/EvaluationWaitingScreen';
 import { setSoundsMuted, setSoundVolume, setHapticsEnabled } from './src/constants/sounds';
@@ -54,6 +56,12 @@ const SCREEN_MUSIC = {
   evaluation: 'evaluationMenu',
 };
 
+// Spielerliste vom Server wie im Offline-Modus aufbauen; das Bild ergibt sich aus der Farbe
+const toGamePlayers = (serverPlayers) => serverPlayers.map((p) => ({
+  ...p,
+  image: COLOR_IMAGES[COLOR_OPTIONS.indexOf(p.color)],
+}));
+
 export default function App() {
   // Sprache
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
@@ -67,6 +75,7 @@ export default function App() {
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
   const [duration, setDuration] = useState(90);
   const [timerEndsAt, setTimerEndsAt] = useState(null); //Online: Wann läuft der Server timer ab
+  const [votingTimer, setVotingTimer] = useState(null);  //Online: { endsAt, duration } des Voting-Timers
   const [playerCount, setPlayerCount] = useState(3);
   const [isEvaluating, setIsEvaluating] = useState(false);
 
@@ -83,6 +92,7 @@ export default function App() {
   const [onlineAnswerSubmitted, setOnlineAnswerSubmitted] = useState(false); // Online: eigene Antwort abgeschickt
   const [onlineResponseSubmitted, setOnlineResponseSubmitted] = useState(false); // Online: eigener Kommentar abgeschickt
   const isOnlineGuest = isOnline && !roomPlayers.find((p) => p.id === socket.id)?.isHost;
+  const [lobbyMessage, setLobbyMessage] = useState('');
 
   //Logik für Antwort Setup
   const [firstAnswers, setFirstAnswers] = useState([]);
@@ -121,9 +131,21 @@ export default function App() {
   const [voteCount, setVoteCount] = useState([]);
   const [burnCount, setBurnCount] = useState([]);
   const [previousPoints, setPreviousPoints] = useState([]);
+  const [leaveNotice, setLeaveNotice] = useState(null);       // Online: { name, id } – wer gerade das Spiel verlassen hat
+  const leaveNoticeOpacity = useRef(new Animated.Value(0)).current;
+  const [departedPlayers, setDepartedPlayers] = useState([]); // Online: in früheren Runden gegangene Spieler (nur für die Wertung)
 
   // Aktuelle Werte für die Socket-Listener, die nur einmal (mit []) registriert werden
   const latestRef = useRef({});
+  const sessionRef = useRef(null);
+  // Zuletzt verarbeitete Spielphase als 'phase:rundenindex' (z. B. 'answer:2') oder 'lobby'.
+  // Beim Rejoin zeigt der Vergleich mit dem Server-Stand, ob ein Event verpasst wurde.
+  const phaseRef = useRef(null);
+  const phaseRoundRef = useRef(0);   // Rundenindex für Events, die selbst keinen mitschicken
+  const markPhase = (phase, roundIndex = phaseRoundRef.current) => {
+    phaseRoundRef.current = roundIndex;
+    phaseRef.current = phase + ':' + roundIndex;
+  };
   latestRef.current = { language, players, currentType };
 
   // Gemeinsame Props der drei Einstellungs-Screens (lokal, online, Raum)
@@ -253,26 +275,46 @@ export default function App() {
       setRoomPlayers([]);
       setRoomCode('');
       setJoinMessage('room.closed');
+      sessionRef.current = null;
       setCurrentScreen('gameSettingsOnline');
+    };
+
+    // Ein Mitspieler hat das Spiel verlassen: Hinweis oben einblenden (id, damit derselbe Name erneut auslöst)
+    const handlePlayerLeft = ({ name } = {}) => {
+      setLeaveNotice({ name, id: Date.now() });
     };
 
     socket.on('roomUpdate', handleRoomUpdate);
     socket.on('roomClosed', handleRoomClosed);
+    socket.on('playerLeft', handlePlayerLeft);
     return () => {
       socket.off('roomUpdate', handleRoomUpdate);
       socket.off('roomClosed', handleRoomClosed);
+      socket.off('playerLeft', handlePlayerLeft);
     };
   }, []);
+
+  // Hinweis einblenden, 4 s stehen lassen, ausblenden
+  useEffect(() => {
+    if (!leaveNotice) return;
+    leaveNoticeOpacity.setValue(0);
+    const anim = Animated.sequence([
+      Animated.timing(leaveNoticeOpacity, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.delay(4000),
+      Animated.timing(leaveNoticeOpacity, { toValue: 0, duration: 250, useNativeDriver: true }),
+    ]);
+    anim.start(({ finished }) => {
+      if (finished) setLeaveNotice(null);
+    });
+    return () => anim.stop();
+  }, [leaveNotice]);
 
   useEffect(() => {
     // Kommt auf allen Geräten im Raum an. Die Runden und Fragen hat der Host
     // bereits gemischt, hier wird nur übernommen (nur Setter, daher reicht [] als Abhängigkeit).
     const handleGameStarted = (data) => {
-      // Spieler wie im Offline-Modus aufbauen; das Bild ergibt sich aus der Farbe
-      const gamePlayers = data.players.map((p) => ({
-        ...p,
-        image: COLOR_IMAGES[COLOR_OPTIONS.indexOf(p.color)],
-      }));
+      markPhase('question', data.roundIndex);
+      const gamePlayers = toGamePlayers(data.players);
 
       setPlayers(gamePlayers);
       setPlayerCount(gamePlayers.length);
@@ -281,8 +323,11 @@ export default function App() {
 
       setGameRounds(data.rounds);
       setCurrentRoundIndex(0);
+      resetRoundState();
       setVoteCount(Array(gamePlayers.length).fill(0));
       setBurnCount(Array(gamePlayers.length).fill(0));
+      setPreviousPoints([]);
+      setDepartedPlayers([]);
 
       setSelectedFacebookOption(null);
       setFacebookImages([]);
@@ -292,6 +337,7 @@ export default function App() {
 
       setFirstAnswers([]);
       setOnlineAnswerSubmitted(false);
+      setLobbyMessage('');
 
       setDuration(data.duration);
       setTimerEndsAt(data.timeLeftMs ? Date.now() + data.timeLeftMs : null);
@@ -299,15 +345,29 @@ export default function App() {
     }
 
     const handleNextRoundStarted = (data) => {
+      markPhase('question', data.roundIndex);
       resetRoundState();
       setCurrentRoundIndex(data.roundIndex);
-      setCurrentPlayerIndex(data.players.findIndex((p) => p.id === socket.id));
+
+      // Der Server hat gegangene Spieler entfernt: Liste und Punktestand neu übernehmen,
+      // damit die Indizes wieder zum Server passen
+      const gamePlayers = toGamePlayers(data.players);
+      setPlayers(gamePlayers);
+      setPlayerCount(gamePlayers.length);
+      setCurrentPlayerIndex(gamePlayers.findIndex((p) => p.id === socket.id));
+      setVoteCount(data.totalVotes);
+      setBurnCount(data.totalBurns);
+      setDepartedPlayers(toGamePlayers(data.departed ?? []));
 
       setSelectedFacebookOption(null);
       setFacebookImages([]);
       setShuffledFacebookImages([]);
       setFacebookQuestions(data.facebookQuestions);
       setCurrentQuestions(data.questions);
+
+      setPreviousPoints(
+        data.totalVotes.map((v, i) => v * POINTS_PER_VOTE + (data.totalBurns[i] ?? 0) * POINTS_PER_BURN)
+      );
 
       setOnlineAnswerSubmitted(false);
       setDuration(data.duration);
@@ -320,6 +380,7 @@ export default function App() {
     // alle Antworten in Spieler-Reihenfolge: answers[i] stammt von players[i].
     // Nur der Host mischt sie (wie im lokalen Modus) und schickt die Reihenfolge an den Server.
     const handleAllAnswersSubmitted = async (data) => {
+      markPhase('shuffle');   // das Event schickt keinen Rundenindex mit: der aktuelle bleibt
       setFirstAnswers(data.answers);
       setFacebookImages(data.facebookImages.map((key) => (key ? FACEBOOK_IMAGES[key] : null)));
 
@@ -347,6 +408,7 @@ export default function App() {
     // Der Server hat die gemischte Reihenfolge verteilt: alle wechseln zum AnswerScreen.
     // Spieler i kommentiert die Antwort von Spieler shuffledIndices[i].
     const handleAnswerPhaseStarted = (data) => {
+      markPhase('answer', data.roundIndex);
       const images = (data.facebookImages || []).map((key) => (key ? FACEBOOK_IMAGES[key] : null));
       const isFacebookRound = data.rounds[data.roundIndex] === ROUND_TYPE.FACEBOOK;
 
@@ -364,6 +426,7 @@ export default function App() {
 
     // Alle Kommentare sind da: responses[i] stammt von players[i] (gleiche Reihenfolge wie lokal secondAnswers)
     const handleAllResponsesSubmitted = (data) => {
+      markPhase('evaluation', data.roundIndex);
       setSecondAnswers(data.responses);
 
       console.log('Kommentare:', data.responses);
@@ -398,6 +461,12 @@ export default function App() {
     };
 
     const handleVotingPhaseStarted = (data) => {
+      markPhase('voting', data.roundIndex);   // vor dem Host-return, damit es auch der Host merkt
+      // Voting-Timer für alle, auch für den Host
+      setVotingTimer(data.timeLeftMs != null && data.votingDuration > 0
+        ? { endsAt: Date.now() + data.timeLeftMs, duration: data.votingDuration }
+        : null);
+
       const { players } = latestRef.current;
       const isHost = players.find((p) => p.id === socket.id)?.isHost;
       if (isHost) return;                       // Host ist schon im EvaluationScreen
@@ -408,6 +477,64 @@ export default function App() {
       setCurrentScreen('evaluation');           // direkt, ohne Transition
     };
 
+    const handleReturnToLobby =  (data) => {
+      phaseRef.current = 'lobby';
+      resetRoundState();
+      setVoteCount([]);
+      setBurnCount([]);
+      setPreviousPoints([]);
+      setDepartedPlayers([]);
+      setLobbyMessage(data?.reason === 'tooFewPlayers' ? 'room.tooFewPlayers' : '');
+      setCurrentScreen('roomSettings');
+    };
+
+    // Die Stimmen zählt der EvaluationScreen; hier wird nur die Phase gemerkt
+    const handleAllVotesSubmitted = (data) => markPhase('result', data.roundIndex);
+
+    const handleConnect = async () => {
+      const session = sessionRef.current;
+      if (!session) return;                      // erstes Verbinden oder kein Raum: nichts zu tun
+
+      const response = await request('rejoinRoom', session);
+      if (!response.ok) {
+        // zu lange weg (Schonfrist abgelaufen) oder Raum geschlossen
+        sessionRef.current = null;
+        setRoomPlayers([]);
+        setRoomCode('');
+        setJoinMessage('room.rejoinFailed');     // neuen Key in translations.js anlegen
+        setCurrentScreen('gameSettingsOnline');
+        return;
+      }
+
+      setRoomPlayers(response.room.players);
+
+      if (response.game) {
+        const gamePlayers = toGamePlayers(response.game.players);
+        latestRef.current.players = gamePlayers;   // sofort, damit catchUp schon die neuen IDs sieht
+        setPlayers(gamePlayers);
+      }
+
+      catchUp(response.game);
+    };
+
+    const catchUp = (game) => {
+      if (!game) {                                   // Server ist in der Lobby
+        if (phaseRef.current !== 'lobby') handleReturnToLobby();
+        return;
+      }
+      const key = game.phase + ':' + game.roundIndex;
+      if (key === phaseRef.current) return;          // nichts verpasst, alles bleibt wie es ist
+
+      switch (game.phase) {
+        case 'question':   game.roundIndex === 0 ? handleGameStarted(game) : handleNextRoundStarted(game); break;
+        case 'shuffle':    handleAllAnswersSubmitted(game); break;   // Host mischt dann neu und schickt startAnswerPhase
+        case 'answer':     handleAnswerPhaseStarted(game); break;
+        case 'evaluation': handleAllResponsesSubmitted(game); break; // Host startet die Auswertung
+        case 'voting':     handleVotingPhaseStarted(game); break;
+        case 'result':     handleMissedResult(game); break;
+      }
+    };
+
     //Hier werden die Antworten von Server gehandled
     socket.on('gameStarted', handleGameStarted);
     socket.on('allAnswersSubmitted', handleAllAnswersSubmitted);
@@ -415,6 +542,9 @@ export default function App() {
     socket.on('allResponsesSubmitted', handleAllResponsesSubmitted);
     socket.on('nextRoundStarted', handleNextRoundStarted);
     socket.on('votingPhaseStarted', handleVotingPhaseStarted);
+    socket.on('returnedToLobby', handleReturnToLobby);
+    socket.on('allVotesSubmitted', handleAllVotesSubmitted);
+    socket.on('connect', handleConnect);
     return () => {
       socket.off('gameStarted', handleGameStarted);
       socket.off('allAnswersSubmitted', handleAllAnswersSubmitted);
@@ -422,6 +552,9 @@ export default function App() {
       socket.off('allResponsesSubmitted', handleAllResponsesSubmitted);
       socket.off('nextRoundStarted', handleNextRoundStarted);
       socket.off('votingPhaseStarted', handleVotingPhaseStarted);
+      socket.off('returnedToLobby', handleReturnToLobby);
+      socket.off('allVotesSubmitted', handleAllVotesSubmitted);
+      socket.off('connect', handleConnect);
     }
   }, []);
     
@@ -436,6 +569,7 @@ export default function App() {
     setEvaluationOrder([]);
     setEvaluationData([]);
     setIsEvaluating(false);
+    setVotingTimer(null);
   }
 
   // Zurück ins Hauptmenü: alles vom letzten Spiel verwerfen
@@ -450,6 +584,7 @@ export default function App() {
     setVoteCount([]);
     setBurnCount([]);
     setPreviousPoints([]);
+    setDepartedPlayers([]);
     setFacebookQuestions([]);
     setSelectedFacebookOption(null);
     setFacebookImages([]);
@@ -525,7 +660,10 @@ export default function App() {
       if (nextIndex >= gameRounds.length) {
         //Online
         if (isOnline){
-          // TODO: Online-Spielende (z. B. ResultScreen oder zurück in die Lobby)
+          const response = await request('returnToLobby');
+          if(!response.ok){
+            showRequestError(response);
+          }
           return;
         }
         //Offline
@@ -536,12 +674,10 @@ export default function App() {
       return;
     }
 
-    setPreviousPoints(
-      players.map((_, i) => (voteCount[i] ?? 0) * 80 + (burnCount[i] ?? 0) * 30)
-    );
-
     if(isOnline){
-      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], players.length);
+      // Gegangene Spieler bekommen keine Frage mehr (der Server entfernt sie in nextRound)
+      const remainingPlayers = roomPlayers.filter((p) => !p.left);
+      const {questions, facebookQuestions} = buildRoundQuestions(gameRounds[nextIndex], remainingPlayers.length);
       const response = await request('nextRound', {questions, facebookQuestions});
       if (!response.ok){
         showRequestError(response);
@@ -549,6 +685,10 @@ export default function App() {
       }
       return;
     }
+
+    setPreviousPoints(
+      players.map((_, i) => (voteCount[i] ?? 0) * POINTS_PER_VOTE + (burnCount[i] ?? 0) * POINTS_PER_BURN)
+    );
 
     resetRoundState();
     setCurrentRoundIndex(nextIndex);
@@ -741,7 +881,34 @@ export default function App() {
     setBurnCount((prev) => prev.map((v, i) => (i === burner ? v + 1 : v)));
   };
 
+  // Verpasstes 'allVotesSubmitted' nachholen: Punktestand direkt vom Server übernehmen
+  const handleMissedResult = (game) => {
+    markPhase('result', game.roundIndex);
+    setVoteCount(game.totalVotes);
+    setBurnCount(game.totalBurns);
+    setPreviousPoints(game.totalVotes.map((v, i) =>
+      (v - game.votes[i]) * POINTS_PER_VOTE + (game.totalBurns[i] - game.burns[i]) * POINTS_PER_BURN));
+    setCurrentScreen('result');
+  };
+
   const isLastRound = currentRoundIndex >= gameRounds.length - 1;
+
+  // Daten für den ResultScreen: aktive Spieler (online mit Merker, wer in dieser Runde gegangen ist)
+  // plus die in früheren Runden Gegangenen mit festem Punktestand hinten dran
+  const resultData = useMemo(() => {
+    const active = players.map((p) => ({
+      ...p,
+      left: isOnline && roomPlayers.find((r) => r.id === p.id)?.left === true,
+    }));
+    const departed = departedPlayers.map((d) => ({ ...d, left: true }));
+    const departedPoints = departedPlayers.map((d) => d.totalVotes * POINTS_PER_VOTE + d.totalBurns * POINTS_PER_BURN);
+    return {
+      players: [...active, ...departed],
+      voteCount: [...players.map((_, i) => voteCount[i] ?? 0), ...departedPlayers.map((d) => d.totalVotes)],
+      burnCount: [...players.map((_, i) => burnCount[i] ?? 0), ...departedPlayers.map((d) => d.totalBurns)],
+      previousPoints: [...players.map((_, i) => previousPoints[i] ?? 0), ...departedPoints],
+    };
+  }, [players, roomPlayers, departedPlayers, voteCount, burnCount, previousPoints, isOnline]);
 
   // Online-Spiel verlassen und zurück ins Hauptmenü
   const leaveOnlineGame = () => {
@@ -751,6 +918,7 @@ export default function App() {
       setOnlineStatus(false);
       setRoomPlayers([]);
       setRoomCode('');
+      sessionRef.current = null;
     }
     resetPlayerSetup();
     setCurrentScreen('main');
@@ -770,7 +938,7 @@ export default function App() {
 
       {currentScreen === 'evaluation' && (
         <EvaluationScreen
-          onShowResult={() => setCurrentScreen(isOnlineGuest ? 'evaluationWaiting' : 'result')}
+          onShowResult={() => setCurrentScreen('result')}
           players = {players}
           playerCount = {playerCount}
           currentPlayerIndex = {currentPlayerIndex}
@@ -787,19 +955,20 @@ export default function App() {
           isOnline={isOnline}
           ownPlayerIndex={roomPlayers.findIndex((p) => p.id === socket.id)}
           startInVoting={isOnlineGuest}
+          votingTimer={isOnline ? votingTimer : null}
         />
       )}
 
       {currentScreen === 'result' && (
         <ResultScreen
-          voteCount={voteCount}
-          burnCount={burnCount}
-          players={players}
+          voteCount={resultData.voteCount}
+          burnCount={resultData.burnCount}
+          players={resultData.players}
           onNext={handleNextRound}
           isLastRound={isLastRound}
           onBack={leaveOnlineGame}
-          previousPoints={previousPoints}
-
+          previousPoints={resultData.previousPoints}
+          isOnlineGuest={isOnlineGuest}
         />
       )}
 
@@ -866,6 +1035,8 @@ export default function App() {
                 showRequestError(response);
                 return;
               }
+              sessionRef.current = { code: response.code, playerId: response.playerId };
+              phaseRef.current = 'lobby';
               setRoomCode(response.code);
               setCurrentScreen('roomSettings');
             }}
@@ -877,6 +1048,8 @@ export default function App() {
               if (!response.ok) {
                 return { ok: false, error: requestErrorText(response) };
               }
+              sessionRef.current = { code: response.code, playerId: response.playerId };
+              phaseRef.current = 'lobby';
               setJoinMessage('');
               setRoomCode(response.code);
               setCurrentScreen('roomSettings');
@@ -886,6 +1059,7 @@ export default function App() {
               setJoinMessage('');
               socket.disconnect();
               setOnlineStatus(false);
+              sessionRef.current = null;
               setCurrentScreen('main');
             }}
             playerName={onlineName}
@@ -922,10 +1096,12 @@ export default function App() {
               socket.emit('leaveRoom');
               setRoomCode('');
               setCurrentScreen('gameSettingsOnline');
+              sessionRef.current = null;
             }}
             roomCode={roomCode}
             isHost={roomPlayers.find((p) => p.id === socket.id)?.isHost ?? false}
             {...roundSettings}
+            lobbyMessage={lobbyMessage}
           />
         )}
 
@@ -996,6 +1172,23 @@ export default function App() {
         )}
  
       </View>
+
+      {leaveNotice && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.leaveNotice,
+            {
+              opacity: leaveNoticeOpacity,
+              transform: [{ translateY: leaveNoticeOpacity.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }],
+            },
+          ]}
+        >
+          <Text style={styles.leaveNoticeText}>
+            {t('room.playerLeft', { name: leaveNotice.name })}
+          </Text>
+        </Animated.View>
+      )}
     </SafeAreaView>
     </LanguageContext.Provider>
   );
@@ -1019,5 +1212,28 @@ const styles = StyleSheet.create({
     flex: 1, justifyContent: 'center',
     alignItems: 'center',
     padding: 20
+  },
+  // Hinweis oben, wenn ein Mitspieler das Spiel verlassen hat (über allen Screens)
+  leaveNotice: {
+    position: 'absolute',
+    top: 60,
+    alignSelf: 'center',
+    maxWidth: '90%',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    zIndex: 100,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  leaveNoticeText: {
+    color: '#d40e0e',
+    fontWeight: '700',
+    fontSize: 15,
+    textAlign: 'center',
   },
 });
