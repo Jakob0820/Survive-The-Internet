@@ -920,6 +920,15 @@ const POINTS_PER_BURN = 30;
 let tallyRun = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Zeiten wie im EvaluationScreen (startTally / runTally / playTallyReveal)
+const TALLY_START_MS = 900 + 500;   // 900 ms Verzögerung + 500 ms Zurückspulen zu Karte 0 (wie beim Host)
+const THUMB_STAGGER_MS = 180;       // Abstand zwischen zwei 👍
+const THUMB_SPRING_MS = 1330;       // so lange braucht die letzte 👍-Feder (friction 4 / tension 140), bis sie ruht
+const POINTS_TOTAL_MS = 350 + 200 + 900 + 3000;   // Leiste einfahren + Pause + Hochzählen + Stehenlassen
+// Kartenwechsel: in der App eine Scroll-Bewegung von 350 ms → hier 175 ms raus + 175 ms rein
+const CARD_OUT_MS = 175;
+const CARD_IN_MS = 175;
+
 async function showVoteResults(game) {
   const run = ++tallyRun;
   stopTimer();
@@ -942,23 +951,21 @@ async function showVoteResults(game) {
     tallyStage.replaceChildren(item);
     card.querySelectorAll('.fit').forEach(fitText);
 
-    // Zeiten wie runTally / playTallyReveal im EvaluationScreen:
-    // erste Karte: 900 ms Verzögerung + 500 ms Zurückspulen, danach 350 ms Einschieben
-    await sleep(k === 0 ? 900 + 500 : 350);
+    // erste Karte: Startverzögerung; danach nur noch das Reinpoppen (zweite Hälfte des Wechsels)
+    await sleep(k === 0 ? TALLY_START_MS : CARD_IN_MS);
     item.appendChild(buildThumbs(votes));
-    // 👍 alle 180 ms, der letzte Spring schwingt noch ca. 650 ms aus
-    await sleep(votes ? (votes - 1) * 180 + 650 : 0);
+    // 👍 nacheinander, dann warten, bis die letzte Feder ausgeschwungen ist (bei 0 Stimmen sofort weiter)
+    await sleep(votes ? (votes - 1) * THUMB_STAGGER_MS + THUMB_SPRING_MS : 0);
     // Punkteleiste unter der Karte (wie tallyPointsBox), zählt nach 350 + 200 ms los
     const points = buildPoints(game, entry, votes);
     tallyStage.appendChild(points);
-    // Leiste 350 + Pause 200 + Hochzählen 900 + Stehenlassen 3000
-    await sleep(350 + 200 + 900 + 3000);
+    await sleep(POINTS_TOTAL_MS);
 
     // letzte Karte bleibt stehen, danach direkt weiter (wie onShowResult)
     if (k < order.length - 1) {
-      item.classList.add('leaving');     // Karte fliegt raus
-      points.classList.add('leaving');   // Leiste blendet aus (200 ms)
-      await sleep(350);
+      item.classList.add('leaving');     // Karte fliegt raus (erste Hälfte des Wechsels)
+      points.classList.add('leaving');   // Leiste blendet gleichzeitig aus
+      await sleep(CARD_OUT_MS);
     }
   }
   if (run === tallyRun) showGameResults(game);
@@ -992,7 +999,7 @@ function buildThumbs(votes) {
 
   for (let j = 0; j < votes; j++) {
     const thumb = el('span', 'tally-thumb', '👍');
-    thumb.style.animationDelay = j * 180 + 'ms';
+    thumb.style.animationDelay = j * THUMB_STAGGER_MS + 'ms';
     pill.appendChild(thumb);
   }
   return pill;
