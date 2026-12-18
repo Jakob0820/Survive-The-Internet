@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 
 // Adresse des echten Servers (Platzhalter) – später eintragen
-const PRODUCTION_URL = 'https://survive-the-internet.example.com';
+const PRODUCTION_URL = 'https://survive-the-internet.onrender.com';
 
 // Beim Entwickeln: IP des Rechners, auf dem `expo start` läuft (z. B. "192.168.178.48:8081").
 // Der Socket-Server muss dafür auf demselben Rechner laufen.
