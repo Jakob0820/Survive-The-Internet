@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { playClickSound } from '../constants/sounds';
 import { useLanguage } from '../constants/translations';
+import { cancelPendingRequests } from '../constants/socket';
+import useDelayedFlag from '../constants/useDelayedFlag';
 import RoomCreateScreen from './RoomCreateScreen';
 import RoomJoinScreen from './RoomJoinScreen';
 
@@ -31,6 +33,9 @@ export default function GameSettingsScreenOnline({
     const [showRoomCreate, setShowRoomCreate] = useState(false);
     // Wurde man aus einem Raum geworfen, direkt wieder den Beitreten-Dialog zeigen
     const [showRoomJoin, setShowRoomJoin] = useState(!!joinMessage);
+    // Raum wird gerade erstellt (wartet ggf. auf den aufwachenden Server)
+    const [creating, setCreating] = useState(false);
+    const serverStarting = useDelayedFlag(creating);
 
     return (
         <View style={styles.screenContainer}>
@@ -39,18 +44,22 @@ export default function GameSettingsScreenOnline({
 
                 <View>
                     <TouchableOpacity
-                        style={[styles.btn, styles.btnPrimary, { marginTop: 15}]}
+                        style={[styles.btn, styles.btnPrimary, { marginTop: 15}, creating && styles.btnDisabled]}
                         activeOpacity={0.8}
+                        disabled={creating}
                         onPress={() => {
                           setShowRoomCreate(true);
                           playClickSound();
                         }}
                     >
-                        <Text style={styles.btnPrimaryText}>{t('settings.createRoom')}</Text>
+                        {creating
+                            ? <ActivityIndicator color="#ffffff" />
+                            : <Text style={styles.btnPrimaryText}>{t('settings.createRoom')}</Text>}
                     </TouchableOpacity>
                     <TouchableOpacity
-                        style={[styles.btn, styles.btnPrimary, { marginTop: 20}]}
+                        style={[styles.btn, styles.btnPrimary, { marginTop: 20}, creating && styles.btnDisabled]}
                         activeOpacity={0.8}
+                        disabled={creating}
                         onPress={() => {
                           setShowRoomJoin(true);
                           playClickSound();
@@ -58,6 +67,9 @@ export default function GameSettingsScreenOnline({
                     >
                         <Text style={styles.btnPrimaryText}>{t('settings.joinRoom')}</Text>
                     </TouchableOpacity>
+                    {serverStarting && (
+                        <Text style={styles.infoText}>{t('room.serverStarting')}</Text>
+                    )}
                 </View>
 
                 <TouchableOpacity
@@ -74,9 +86,12 @@ export default function GameSettingsScreenOnline({
             {showRoomCreate && (
                 <RoomCreateScreen
                     isCreated={false}
-                    onCreate={() => {
+                    onCreate={async () => {
                         setShowRoomCreate(false);
-                        onNextCreate();
+                        setCreating(true);
+                        await onNextCreate();
+                        // Bei Erfolg wechselt App.js den Screen; sonst (Fehler/abgebrochen) Buttons wieder freigeben
+                        setCreating(false);
                     }}
                     onClose={() => setShowRoomCreate(false)}
                     playerName={playerName}
@@ -98,6 +113,7 @@ export default function GameSettingsScreenOnline({
               <RoomJoinScreen
                 onJoin={onNextJoin}
                 onClose={() => {
+                  cancelPendingRequests();   // ein noch wartendes Beitreten nicht mehr abschicken
                   setShowRoomJoin(false);
                   clearJoinMessage?.();
                 }}
@@ -155,6 +171,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     letterSpacing: 2,
+  },
+  btnDisabled: {
+    opacity: 0.5,
+  },
+  infoText: {
+    color: '#636366',
+    fontWeight: '600',
+    textAlign: 'center',
+    fontSize: 14,
+    marginTop: 12,
   },
   btnSecondary: {
     backgroundColor: '#f2f2f7',

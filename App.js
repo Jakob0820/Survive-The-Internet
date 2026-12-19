@@ -30,7 +30,7 @@ import ResultScreen from './src/screens/ResultScreen';
 import EvaluationWaitingScreen from './src/screens/EvaluationWaitingScreen';
 import { setSoundsMuted, setSoundVolume, setHapticsEnabled } from './src/constants/sounds';
 import { playMusic, stopMusic, applyMusicEnabled, setMusicVolume } from './src/constants/music';
-import { socket, request } from './src/constants/socket';
+import { socket, request, cancelPendingRequests } from './src/constants/socket';
 import {
   TEST_MODE, TEST_SCREEN, TEST_PLAYERS, TEST_PLAYER_COUNT, TEST_ROUNDS,
   TEST_VOTES, TEST_BURNS, TEST_FIRST_ANSWERS, TEST_RESPONSES,
@@ -1030,7 +1030,9 @@ export default function App() {
         {currentScreen === 'gameSettingsOnline' && (
           <GameSettingsScreenOnline
             onNextCreate={async () => {
-              const response = await request('createRoom', { name: onlineName });
+              // waitForServer: Render braucht nach dem Einschlafen bis zu einer Minute zum Aufwachen
+              const response = await request('createRoom', { name: onlineName }, { waitForServer: true });
+              if (response.cancelled) return;   // Spieler ist inzwischen zurückgegangen
               if (!response.ok) {
                 showRequestError(response);
                 return;
@@ -1044,7 +1046,8 @@ export default function App() {
             // Gibt die Server-Antwort zurück, damit der RoomJoinScreen
             // eine Fehlermeldung direkt im Popup anzeigen kann
             onNextJoin={async () => {
-              const response = await request('joinRoom', { code: roomCode, name: onlineName });
+              const response = await request('joinRoom', { code: roomCode, name: onlineName }, { waitForServer: true });
+              if (response.cancelled) return response;   // Popup wurde geschlossen
               if (!response.ok) {
                 return { ok: false, error: requestErrorText(response) };
               }
@@ -1057,6 +1060,7 @@ export default function App() {
             }}
             onBack={() => {
               setJoinMessage('');
+              cancelPendingRequests();   // wartende Erstellen-/Beitreten-Anfragen nicht mehr abschicken
               socket.disconnect();
               setOnlineStatus(false);
               sessionRef.current = null;

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, TextInput, Animated, Easing, Modal, Pressable } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, TextInput, Animated, Easing, Modal, Pressable, ActivityIndicator } from 'react-native';
 import { playClickSound, playSliderHaptic } from '../constants/sounds';
 import { useLanguage } from '../constants/translations';
+import useDelayedFlag from '../constants/useDelayedFlag';
 
 const CODE_LENGTH = 4;
 
@@ -19,12 +20,16 @@ export default function RoomJoinScreen({
     const codeInputRef = useRef(null);
     const [error, setError] = useState(initialError);
     const [joining, setJoining] = useState(false);
+    // Dauert das Beitreten länger als 1s, schläft der Server vermutlich noch
+    const serverStarting = useDelayedFlag(joining);
 
 
     const handleJoin = async () => {
         setError('');
         setJoining(true);
         const response = await onJoin();
+        // Abgebrochen: Das Popup wurde geschlossen, es gibt nichts mehr anzuzeigen
+        if (response?.cancelled) return;
         // Bei Erfolg wechselt App.js den Screen, dieses Popup verschwindet dann von selbst
         if (!response?.ok) {
             setJoining(false);
@@ -137,7 +142,9 @@ export default function RoomJoinScreen({
                         </View>
                     </View>
                     {/* Fehlermeldung vom Server */}
-                    <Text style={styles.errorText}>{error}</Text>
+                    {serverStarting
+                        ? <Text style={styles.infoText}>{t('room.serverStarting')}</Text>
+                        : <Text style={styles.errorText}>{error}</Text>}
 
                     {/*Raum beitreten*/}
                     <TouchableOpacity
@@ -149,7 +156,9 @@ export default function RoomJoinScreen({
                         handleJoin();
                         }}
                     >
-                        <Text style={styles.btnPrimaryText}>{t('settings.joinRoom')}</Text>
+                        {joining
+                            ? <ActivityIndicator color="#ffffff" />
+                            : <Text style={styles.btnPrimaryText}>{t('settings.joinRoom')}</Text>}
                     </TouchableOpacity>
                     {/* Zurück */}
                     <TouchableOpacity
@@ -292,5 +301,12 @@ const styles = StyleSheet.create ({
   },
   btnDisabled: {
     opacity: 0.5,
+  },
+  infoText: {
+    minHeight: 20,
+    color: '#636366',
+    fontWeight: '600',
+    textAlign: 'center',
+    fontSize: 14,
   },
 })
