@@ -46,6 +46,18 @@ export const FACEBOOK_IMAGES = {
     angrybirds: require('../../assets/facebook_images/angrybirdsImage.png'),
     bicycle: require('../../assets/facebook_images/bicycleImage.png'),
     scooter : require('../../assets/facebook_images/scooterImage.png'),
+    restaurant : require('../../assets/facebook_images/restaurantImage.png'),
+    cinema : require('../../assets/facebook_images/cinemaImage.png'),
+    jamesbond : require('../../assets/facebook_images/jamesbondImage.png'),
+    pirate : require('../../assets/facebook_images/pirateImage.png'),
+    ironman : require('../../assets/facebook_images/ironmanImage.png'),
+    batman : require('../../assets/facebook_images/batmanImage.png'),
+    uno : require('../../assets/facebook_images/unoImage.png'),
+    monopoly : require('../../assets/facebook_images/monopolyImage.png'),
+    club : require('../../assets/facebook_images/clubImage.png'),
+    party : require('../../assets/facebook_images/partyImage.png'),
+    bus : require('../../assets/facebook_images/busImage.png'),
+    tram : require('../../assets/facebook_images/tramImage.png'),
 };
 
 // Fragen und Antworttexte einer Runde in der gewählten Sprache
@@ -416,11 +428,53 @@ export const QUESTIONS = [
                 ]
             },
             {
-                question: 'Womit würdest du lieber zur Arbeit fahren?',
+                question: 'Womit fährst du lieber nachts nach Hause?',
                 options: [
                     { label: 'Fahrrad', image: 'bicycle' },
                     { label: 'E-Scooter', image: 'scooter' },
                 ]
+            },
+            {
+                question: 'Wohin würdest du eher fürs erste Date hingehen?',
+                options: [
+                    { label: 'Kino', image: 'cinema' },
+                    { label: 'Restaurant', image: 'restaurant' },
+                ],
+            },
+            {
+                question: 'Welche Filmreihe ist ikonischer?',
+                options: [
+                    { label: 'Fluch der Karibik', image: 'pirate' },
+                    { label: 'James Bond', image: 'jamesbond' },
+                ],
+            },
+            {
+                question: 'Wer würde eher in einem Kampf gewinnen?',
+                options: [
+                    { label: 'Iron Man', image: 'ironman' },
+                    { label: 'Batman', image: 'batman' },
+                ],
+            },
+            {
+                question: 'Welches Brettspiel würdest du eher spielen wollen?',
+                options: [
+                    { label: 'Monopoly', image: 'monopoly' },
+                    { label: 'Uno', image: 'uno' },
+                ],
+            },
+            {
+                question: 'Wo gehst du lieber feiern an einem Samstagabend?',
+                options: [
+                    { label: 'Club', image: 'club' },
+                    { label: 'Hausparty', image: 'party' },
+                ],
+            },
+            {
+                question: 'Womit fährst du lieber zur Arbeit?',
+                options: [
+                    { label: 'Bus', image: 'bus' },
+                    { label: 'Tram', image: 'tram' },
+                ],
             },
         ],
         answer: ['würde niemals diese Bildunterschrift posten:'],

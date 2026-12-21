@@ -256,6 +256,62 @@ export const QUESTIONS_EN = {
                     { label: 'Computer Science', image: 'engineer' },
                 ],
             },
+            {
+                question: 'Which game would you rather play on a long train ride?',
+                options: [
+                    { label: 'Angry Birds', image: 'angrybirds' },
+                    { label: 'Clash of Clans', image: 'hogrider' },
+                ],
+            },
+            {
+                question: 'How would you rather ride home at night?',
+                options: [
+                    { label: 'Bicycle', image: 'bicycle' },
+                    { label: 'E-scooter', image: 'scooter' },
+                ],
+            },
+            {
+                question: 'Where would you rather go on a first date?',
+                options: [
+                    { label: 'Cinema', image: 'cinema' },
+                    { label: 'Restaurant', image: 'restaurant' },
+                ],
+            },
+            {
+                question: 'Which film series is more iconic?',
+                options: [
+                    { label: 'Pirates of the Caribbean', image: 'pirate' },
+                    { label: 'James Bond', image: 'jamesbond' },
+                ],
+            },
+            {
+                question: 'Who would win in a fight?',
+                options: [
+                    { label: 'Iron Man', image: 'ironman' },
+                    { label: 'Batman', image: 'batman' },
+                ],
+            },
+            {
+                question: 'Which board game would you rather play?',
+                options: [
+                    { label: 'Monopoly', image: 'monopoly' },
+                    { label: 'Uno', image: 'uno' },
+                ],
+            },
+            {
+                question: 'Where would you rather party on a Saturday night?',
+                options: [
+                    { label: 'Club', image: 'club' },
+                    { label: 'House party', image: 'party' },
+                ],
+            },
+            {
+                question: 'How would you rather commute to work?',
+                options: [
+                    { label: 'Bus', image: 'bus' },
+                    { label: 'Tram', image: 'tram' },
+                ],
+            },
         ],
         answer: ['would look crazy if he/she were to post the picture with that caption.'],
     },
